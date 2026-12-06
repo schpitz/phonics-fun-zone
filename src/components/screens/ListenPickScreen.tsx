@@ -1,29 +1,22 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { Volume2, Shuffle } from "lucide-react";
 import { GameButton } from "../ui/game-button";
 import { vocabularyManager, UnifiedWord } from "@/data/vocabulary";
-import { getListenConfig, LISTEN_ROUND, ThreeLevel } from "@/data/gameRules";
+import { getListenConfig, LISTEN_ROUND, THREE_LEVELS, ThreeLevel } from "@/data/gameRules";
 import { useSpeech } from "@/hooks/useSpeech";
 import { useSoundEffects } from "@/hooks/useSoundEffects";
+import { SFX_MS } from "@/lib/audio";
 import { CelebrationFeedback } from "../CelebrationFeedback";
-import { LevelSelector, THREE_LEVELS } from "../LevelSelector";
-import { HebrewToggle } from "../HebrewToggle";
-import { BackToGamesButton } from "../BackToGamesButton";
+import { LevelSelector } from "../LevelSelector";
+import { ScreenLayout } from "../ScreenLayout";
+import { useTimeouts } from "@/hooks/useTimeouts";
+import { shuffle } from "@/lib/random";
 
 interface Props {
   showHebrew: boolean;
   onToggleHebrew: () => void;
   onBack: () => void;
 }
-
-const shuffle = <T,>(a: T[]): T[] => {
-  const s = [...a];
-  for (let i = s.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [s[i], s[j]] = [s[j], s[i]];
-  }
-  return s;
-};
 
 const buildRound = (level: ThreeLevel): UnifiedWord[] => {
   const cfg = getListenConfig(level);
@@ -41,15 +34,8 @@ export const ListenPickScreen = ({ showHebrew, onToggleHebrew, onBack }: Props) 
   const [solved, setSolved] = useState(false);
   const [showCelebration, setShowCelebration] = useState(false);
   const { speakWord, speechProps } = useSpeech();
-  const { playSuccess, playError } = useSoundEffects();
-  const replayTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const clearReplay = () => {
-    if (replayTimer.current) {
-      clearTimeout(replayTimer.current);
-      replayTimer.current = null;
-    }
-  };
+  const { playSuccess, playError, playFanfare } = useSoundEffects();
+  const timeouts = useTimeouts();
 
   const cfg = getListenConfig(level);
   const target = round[index];
@@ -68,28 +54,31 @@ export const ListenPickScreen = ({ showHebrew, onToggleHebrew, onBack }: Props) 
 
 
   const startRound = useCallback((lvl: ThreeLevel) => {
-    clearReplay();
+    timeouts.clearAll();
+    setShowCelebration(false);
     setRound(buildRound(lvl));
     setIndex(0);
     setWrongIds([]);
     setLastWrong(null);
     setSolved(false);
-  }, []);
+  }, [timeouts]);
 
-  const changeLevel = (l: number) => {
-    setLevel(l as ThreeLevel);
-    startRound(l as ThreeLevel);
+  const changeLevel = (l: ThreeLevel) => {
+    setLevel(l);
+    startRound(l);
   };
 
   const handlePick = (w: UnifiedWord) => {
     if (solved || !target) return;
     if (w.id === target.id) {
-      clearReplay();
+      timeouts.clearAll();
       setSolved(true);
-      playSuccess();
+      const isLast = index + 1 >= round.length;
+      if (isLast) playFanfare();
+      else playSuccess();
       setShowCelebration(true);
-      speakWord(target.english, `listen-option-${w.id}`);
-      setTimeout(() => {
+      timeouts.set(() => speakWord(target.english, `listen-option-${w.id}`), isLast ? SFX_MS.fanfare : SFX_MS.success);
+      timeouts.set(() => {
         setShowCelebration(false);
         setSolved(false);
         setWrongIds([]);
@@ -101,26 +90,19 @@ export const ListenPickScreen = ({ showHebrew, onToggleHebrew, onBack }: Props) 
       playError();
       setWrongIds((p) => [...p, w.id]);
       setLastWrong(w);
-      speakWord(w.english, `listen-option-${w.id}`);
-      // After the clicked word finishes, replay the quiz word
-      clearReplay();
-      replayTimer.current = setTimeout(() => {
-        replayTimer.current = null;
+      // Speak the picked word after the error sound, then replay the quiz word
+      timeouts.clearAll();
+      timeouts.set(() => speakWord(w.english, `listen-option-${w.id}`), SFX_MS.error);
+      timeouts.set(() => {
         speakWord(target.english, "listen-target");
       }, 2500);
     }
   };
 
-  useEffect(() => () => clearReplay(), []);
-
   const cols = cfg.options === 6 ? "grid-cols-3" : cfg.options === 4 ? "grid-cols-2" : "grid-cols-3";
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background via-background to-muted pb-28 px-4">
-      <div className="pt-4 flex items-center justify-between">
-        <BackToGamesButton onBack={onBack} />
-        <HebrewToggle showHebrew={showHebrew} onToggle={onToggleHebrew} />
-      </div>
+    <ScreenLayout onBack={onBack} showHebrew={showHebrew} onToggleHebrew={onToggleHebrew}>
       <div className="mt-2 text-center">
         <h2 className="text-2xl font-black text-foreground">Listen & Pick! 👂</h2>
         <p className="text-muted-foreground font-semibold mt-1">
@@ -139,7 +121,7 @@ export const ListenPickScreen = ({ showHebrew, onToggleHebrew, onBack }: Props) 
               variant="accent"
               size="xl"
               onClick={() => {
-                clearReplay();
+                timeouts.clearAll();
                 speakWord(target.english, "listen-target");
               }}
               {...speechProps("listen-target")}
@@ -201,6 +183,6 @@ export const ListenPickScreen = ({ showHebrew, onToggleHebrew, onBack }: Props) 
       </div>
 
       <CelebrationFeedback show={showCelebration} />
-    </div>
+    </ScreenLayout>
   );
 };

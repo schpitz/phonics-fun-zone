@@ -1,11 +1,15 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { Shuffle, Trophy } from "lucide-react";
 import { GameButton } from "../ui/game-button";
-import { BackToGamesButton } from "../BackToGamesButton";
+import { ScreenLayout } from "../ScreenLayout";
+import { LevelSelector } from "../LevelSelector";
 import { vocabularyManager, UnifiedWord } from "@/data/vocabulary";
 import { useSpeech } from "@/hooks/useSpeech";
 import { useSoundEffects } from "@/hooks/useSoundEffects";
 import { CelebrationFeedback } from "../CelebrationFeedback";
+import { SORTABLE_CATEGORIES, SORTING_LEVELS, SORTING_LEVEL_OPTIONS, SortingLevel } from "@/data/gameRules";
+import { useTimeouts } from "@/hooks/useTimeouts";
+import { shuffle } from "@/lib/random";
 
 interface SortingGameScreenProps {
   showHebrew: boolean;
@@ -13,30 +17,13 @@ interface SortingGameScreenProps {
   onBack: () => void;
 }
 
-type Difficulty = "easy" | "hard";
-
-// Categories suitable for sorting (must have enough words)
-const SORTABLE_CATEGORIES = [
-  "Animals", "Food", "Clothes", "Vehicles", "Sports",
-  "Nature", "Objects", "Colors", "Body", "Family", "Places", "Technology"
-];
-
-const shuffleArray = <T,>(arr: T[]): T[] => {
-  const s = [...arr];
-  for (let i = s.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [s[i], s[j]] = [s[j], s[i]];
-  }
-  return s;
-};
-
 interface SortItem {
   word: UnifiedWord;
   sorted: boolean;
 }
 
 export const SortingGameScreen = ({ showHebrew, onToggleHebrew, onBack }: SortingGameScreenProps) => {
-  const [difficulty, setDifficulty] = useState<Difficulty>("easy");
+  const [difficulty, setDifficulty] = useState<SortingLevel>("easy");
   const [categories, setCategories] = useState<string[]>([]);
   const [items, setItems] = useState<SortItem[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -50,12 +37,13 @@ export const SortingGameScreen = ({ showHebrew, onToggleHebrew, onBack }: Sortin
 
   const { speakWord, speechProps } = useSpeech();
   const { playSuccess, playError, playFanfare } = useSoundEffects();
-  const feedbackTimeout = useRef<NodeJS.Timeout | null>(null);
+  const timeouts = useTimeouts();
+  const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const basketCount = difficulty === "easy" ? 2 : 3;
-  const wordsPerCategory = difficulty === "easy" ? 5 : 4;
+  const { baskets: basketCount, wordsPerCategory } = SORTING_LEVELS[difficulty];
 
   const startGame = useCallback(() => {
+    timeouts.clearAll();
     // Pick random categories that have enough words
     const allWords = vocabularyManager.getAllWords();
     const validCategories = SORTABLE_CATEGORIES.filter(cat => {
@@ -63,19 +51,19 @@ export const SortingGameScreen = ({ showHebrew, onToggleHebrew, onBack }: Sortin
       return count >= wordsPerCategory;
     });
 
-    const chosen = shuffleArray(validCategories).slice(0, basketCount);
+    const chosen = shuffle(validCategories).slice(0, basketCount);
     if (chosen.length < basketCount) return; // not enough categories
 
     // Get words for each category
     const wordPool: SortItem[] = [];
     chosen.forEach(cat => {
       const catWords = allWords.filter(w => w.category === cat && w.enabledForSorting);
-      const picked = shuffleArray(catWords).slice(0, wordsPerCategory);
+      const picked = shuffle(catWords).slice(0, wordsPerCategory);
       picked.forEach(w => wordPool.push({ word: w, sorted: false }));
     });
 
     setCategories(chosen);
-    setItems(shuffleArray(wordPool));
+    setItems(shuffle(wordPool));
     setCurrentIndex(0);
     setScore(0);
     setMistakes(0);
@@ -85,7 +73,7 @@ export const SortingGameScreen = ({ showHebrew, onToggleHebrew, onBack }: Sortin
     const empty: Record<string, UnifiedWord[]> = {};
     chosen.forEach(c => (empty[c] = []));
     setBasketContents(empty);
-  }, [basketCount, wordsPerCategory]);
+  }, [basketCount, wordsPerCategory, timeouts]);
 
   useEffect(() => {
     startGame();
@@ -113,8 +101,10 @@ export const SortingGameScreen = ({ showHebrew, onToggleHebrew, onBack }: Sortin
 
     setFeedback({ basket: targetCategory, correct });
 
-    if (feedbackTimeout.current) clearTimeout(feedbackTimeout.current);
-    feedbackTimeout.current = setTimeout(() => {
+    // A quick second tap replaces the pending feedback timer (as before the refactor)
+    if (feedbackTimer.current !== null) timeouts.clear(feedbackTimer.current);
+    feedbackTimer.current = timeouts.set(() => {
+      feedbackTimer.current = null;
       setFeedback(null);
       if (correct) {
         const nextIndex = currentIndex + 1;
@@ -128,13 +118,41 @@ export const SortingGameScreen = ({ showHebrew, onToggleHebrew, onBack }: Sortin
 
     // Dismiss celebration independently after 1.5s
     if (correct) {
-      setTimeout(() => setShowCelebration(false), 1500);
+      timeouts.set(() => setShowCelebration(false), 1500);
     }
-  }, [currentItem, currentIndex, items.length, gameComplete, playSuccess, playError]);
+  }, [currentItem, currentIndex, items.length, gameComplete, playSuccess, playError, timeouts]);
 
   // Pointer drag (works for mouse + touch). A short tap without movement = hear the word.
   const dragRef = useRef<{ startX: number; startY: number; moved: boolean } | null>(null);
-  const [ghost, setGhost] = useState<{ x: number; y: number } | null>(null);
+  // The floating card is moved through a ref (no React re-render per pointer move);
+  // state only tracks "is dragging" and which basket is hovered.
+  const [isDragging, setIsDragging] = useState(false);
+  const ghostRef = useRef<HTMLDivElement | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  const moveGhost = (x: number, y: number) => {
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      if (ghostRef.current) {
+        ghostRef.current.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+      }
+    });
+  };
+
+  const endDrag = () => {
+    dragRef.current = null;
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    setIsDragging(false);
+    setDraggingOver(null);
+  };
+
+  useEffect(() => () => {
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+  }, []);
 
   const basketAt = (x: number, y: number) =>
     (document.elementFromPoint(x, y)?.closest("[data-basket]") as HTMLElement | null)?.dataset.basket ?? null;
@@ -149,16 +167,22 @@ export const SortingGameScreen = ({ showHebrew, onToggleHebrew, onBack }: Sortin
     if (!d) return;
     if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > 8) d.moved = true;
     if (d.moved) {
-      setGhost({ x: e.clientX, y: e.clientY });
+      if (!isDragging) {
+        // place the card before it becomes visible, so it never flashes at the old spot
+        if (ghostRef.current) {
+          ghostRef.current.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -50%)`;
+        }
+        setIsDragging(true);
+      } else {
+        moveGhost(e.clientX, e.clientY);
+      }
       setDraggingOver(basketAt(e.clientX, e.clientY));
     }
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
     const d = dragRef.current;
-    dragRef.current = null;
-    setGhost(null);
-    setDraggingOver(null);
+    endDrag();
     if (!d) return;
     if (!d.moved) {
       if (currentItem) speakWord(currentItem.word.english, "sort-card");
@@ -179,9 +203,9 @@ export const SortingGameScreen = ({ showHebrew, onToggleHebrew, onBack }: Sortin
 
   if (categories.length === 0) {
     return (
-      <div className="min-h-screen bg-gradient-to-b from-background to-muted pb-28 px-4 flex items-center justify-center">
+      <ScreenLayout className="px-4 flex items-center justify-center">
         <p className="text-xl text-muted-foreground">Loading...</p>
-      </div>
+      </ScreenLayout>
     );
   }
 
@@ -189,13 +213,8 @@ export const SortingGameScreen = ({ showHebrew, onToggleHebrew, onBack }: Sortin
   const progress = gameComplete ? 100 : Math.round((currentIndex / totalWords) * 100);
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background via-background to-muted pb-28 px-3">
+    <ScreenLayout onBack={onBack} className="px-3">
       {<CelebrationFeedback show={showCelebration} />}
-
-      {/* Back to games */}
-      <div className="pt-4 flex justify-start">
-        <BackToGamesButton onBack={onBack} />
-      </div>
 
       {/* Header */}
       <div className="pb-2 text-center">
@@ -208,22 +227,8 @@ export const SortingGameScreen = ({ showHebrew, onToggleHebrew, onBack }: Sortin
       </div>
 
       {/* Difficulty */}
-      <div className="flex justify-center items-center gap-2 mb-3">
-        <GameButton
-          variant={difficulty === "easy" ? "primary" : "ghost"}
-          size="sm"
-          onClick={() => setDifficulty("easy")}
-        >
-          Easy (2)
-        </GameButton>
-        <GameButton
-          variant={difficulty === "hard" ? "primary" : "ghost"}
-          size="sm"
-          onClick={() => setDifficulty("hard")}
-        >
-          Hard (3)
-        </GameButton>
-      </div>
+      <LevelSelector value={difficulty} onChange={(v) => setDifficulty(v)} levels={SORTING_LEVEL_OPTIONS} />
+      <div className="mb-3" />
 
       {/* Progress bar */}
       <div className="max-w-md mx-auto mb-3">
@@ -278,21 +283,20 @@ export const SortingGameScreen = ({ showHebrew, onToggleHebrew, onBack }: Sortin
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
-            onPointerCancel={() => { dragRef.current = null; setGhost(null); setDraggingOver(null); }}
+            onPointerCancel={endDrag}
           >
             <div key={currentIndex} className="text-5xl mb-1 animate-bounce-in">{currentItem.word.emoji}</div>
             <div className="text-xl font-black text-foreground">{currentItem.word.english}</div>
           </div>
 
-          {ghost && (
-            <div
-              className="fixed z-50 pointer-events-none -translate-x-1/2 -translate-y-1/2 bg-card rounded-2xl border-2 border-primary shadow-lg px-4 py-2 text-center opacity-90"
-              style={{ left: ghost.x, top: ghost.y }}
-            >
-              <div className="text-3xl">{currentItem.word.emoji}</div>
-              <div className="text-base font-black text-foreground">{currentItem.word.english}</div>
-            </div>
-          )}
+          <div
+            ref={ghostRef}
+            aria-hidden="true"
+            className={`fixed left-0 top-0 z-50 pointer-events-none bg-card rounded-2xl border-2 border-primary shadow-lg px-4 py-2 text-center opacity-90 ${isDragging ? "" : "hidden"}`}
+          >
+            <div className="text-3xl">{currentItem.word.emoji}</div>
+            <div className="text-base font-black text-foreground">{currentItem.word.english}</div>
+          </div>
 
           {/* Baskets */}
           <div className={`grid gap-3 ${categories.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
@@ -371,6 +375,6 @@ export const SortingGameScreen = ({ showHebrew, onToggleHebrew, onBack }: Sortin
           </div>
         </div>
       ) : null}
-    </div>
+    </ScreenLayout>
   );
 };

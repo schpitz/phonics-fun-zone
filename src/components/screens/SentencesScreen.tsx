@@ -3,6 +3,7 @@ import { Play, Shuffle, Volume2, Minus, Plus } from "lucide-react";
 import { GameButton } from "../ui/game-button";
 import { vocabularyManager, SentenceData } from "@/data/vocabulary";
 import { useSpeech } from "@/hooks/useSpeech";
+import { ScreenLayout } from "../ScreenLayout";
 
 interface SentencesScreenProps {
   showHebrew: boolean;
@@ -18,7 +19,7 @@ export const SentencesScreen = ({
   );
   const [currentIndex, setCurrentIndex] = useState(0);
   const [speedMultiplier, setSpeedMultiplier] = useState(1.0);
-  const { speakWord, speak, isSpeaking, currentWordIndex, speechProps } = useSpeech();
+  const { speakWord, speak, currentWordIndex, speechProps } = useSpeech();
 
   const currentSentence = displayedSentences[currentIndex];
 
@@ -51,19 +52,7 @@ export const SentencesScreen = ({
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background via-background to-muted pb-28 px-4">
-      {/* Hebrew toggle */}
-      <div className="pt-4 flex justify-end">
-        <button
-          onClick={onToggleHebrew}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-muted hover:bg-muted/80 transition-colors text-sm font-bold"
-        >
-          <span className="text-lg">🇮🇱</span>
-          <span className={showHebrew ? "text-foreground" : "text-muted-foreground"}>
-            {showHebrew ? "עברית" : "Hebrew"}
-          </span>
-        </button>
-      </div>
+    <ScreenLayout showHebrew={showHebrew} onToggleHebrew={onToggleHebrew}>
 
       {/* Header */}
       <div className="mt-4 text-center">
@@ -107,7 +96,6 @@ export const SentencesScreen = ({
                 {...speechProps(`read-word-${index}`)}
                 data-speaking={currentWordIndex === index ? "true" : speechProps(`read-word-${index}`)["data-speaking"]}
                 onClick={() => handleWordClick(word, index)}
-                disabled={isSpeaking}
                 className={`font-bold py-2 px-2 md:px-3 rounded-xl transition-all duration-200 whitespace-nowrap
                   ${currentWordIndex === index
                     ? "bg-success/20 text-foreground"
@@ -141,7 +129,6 @@ export const SentencesScreen = ({
             size="xl"
             {...speechProps("read-sentence")}
             onClick={playSentence}
-            disabled={isSpeaking}
             className="gap-3 glow-accent"
           >
             <Play className="h-8 w-8" />
@@ -186,6 +173,6 @@ export const SentencesScreen = ({
           ))}
         </div>
       </div>
-    </div>
+    </ScreenLayout>
   );
 };

@@ -2,6 +2,7 @@ import { Sparkles, BookOpen, MessageSquare, Puzzle, PenTool, ArrowDownToLine, Bl
 import { GameButton } from "../ui/game-button";
 
 import type { Screen } from "@/data/screens";
+import { ScreenLayout } from "../ScreenLayout";
 
 interface HomeScreenProps {
   onNavigate: (screen: Screen) => void;
@@ -10,7 +11,7 @@ interface HomeScreenProps {
 
 export const HomeScreen = ({ onNavigate, onSecretTap }: HomeScreenProps) => {
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background via-background to-muted pb-28 px-4">
+    <ScreenLayout>
       {/* Header */}
       <div className="pt-6 pb-4 text-center">
         <h1 className="text-4xl md:text-5xl font-black text-gradient-rainbow mb-2">
@@ -134,6 +135,6 @@ export const HomeScreen = ({ onNavigate, onSecretTap }: HomeScreenProps) => {
           ⚽ With Mario, Sonic & Paw Patrol! 🐾
         </p>
       </div>
-    </div>
+    </ScreenLayout>
   );
 };

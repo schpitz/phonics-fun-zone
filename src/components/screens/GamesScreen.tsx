@@ -1,6 +1,7 @@
 import { Puzzle, PenTool, ArrowDownToLine, Blocks, Ear } from "lucide-react";
 import { GameButton } from "../ui/game-button";
 import { Screen } from "@/data/screens";
+import { ScreenLayout } from "../ScreenLayout";
 
 interface GamesScreenProps {
   onNavigate: (screen: Screen) => void;
@@ -15,7 +16,7 @@ const games = [
 ];
 
 export const GamesScreen = ({ onNavigate }: GamesScreenProps) => (
-  <div className="min-h-screen bg-gradient-to-b from-background via-background to-muted pb-28 px-4">
+  <ScreenLayout>
     <div className="pt-6 pb-4 text-center">
       <h1 className="text-4xl font-black text-gradient-rainbow mb-1">Games 🎮</h1>
       <p className="text-lg text-muted-foreground font-semibold">Pick a game!</p>
@@ -35,5 +36,5 @@ export const GamesScreen = ({ onNavigate }: GamesScreenProps) => (
         </GameButton>
       ))}
     </div>
-  </div>
+  </ScreenLayout>
 );

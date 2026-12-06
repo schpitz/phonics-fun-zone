@@ -17,6 +17,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
+import { Toaster } from "@/components/ui/sonner";
 
 interface AdminPanelProps {
   onLogout: () => void;
@@ -41,6 +42,7 @@ export const AdminPanel = ({ onLogout, onBack }: AdminPanelProps) => {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-background via-background to-muted pb-4">
+      <Toaster />
       {/* Header */}
       <div className="sticky top-0 z-50 bg-card border-b-2 border-border px-4 py-3">
         <div className="flex items-center justify-between max-w-4xl mx-auto">

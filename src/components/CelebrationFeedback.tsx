@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 
 interface CelebrationFeedbackProps {
   show: boolean;
@@ -22,6 +22,8 @@ export const CelebrationFeedback = ({ show, onComplete }: CelebrationFeedbackPro
   const [isVisible, setIsVisible] = useState(false);
   const [isFading, setIsFading] = useState(false);
   const [message, setMessage] = useState(celebrationMessages[0]);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
 
   useEffect(() => {
     if (show) {
@@ -39,7 +41,7 @@ export const CelebrationFeedback = ({ show, onComplete }: CelebrationFeedbackPro
       // Hide completely after 2 seconds
       const hideTimer = setTimeout(() => {
         setIsVisible(false);
-        onComplete?.();
+        onCompleteRef.current?.();
       }, 2000);
 
       return () => {
@@ -52,7 +54,7 @@ export const CelebrationFeedback = ({ show, onComplete }: CelebrationFeedbackPro
       const t = setTimeout(() => setIsVisible(false), 300);
       return () => clearTimeout(t);
     }
-  }, [show, onComplete]);
+  }, [show]);
 
   if (!isVisible) return null;
 
@@ -65,7 +67,7 @@ export const CelebrationFeedback = ({ show, onComplete }: CelebrationFeedbackPro
       `}
     >
       {/* Confetti burst from the center */}
-      <div className="absolute inset-0 overflow-hidden flex items-center justify-center">
+      <div className="absolute inset-0 overflow-hidden flex items-center justify-center motion-reduce:hidden">
         {[...Array(18)].map((_, i) => {
           const angle = (i / 18) * Math.PI * 2;
           const dist = 140 + (i % 3) * 50;
@@ -91,7 +93,7 @@ export const CelebrationFeedback = ({ show, onComplete }: CelebrationFeedbackPro
           bg-gradient-to-br from-accent via-primary to-accent
           text-white px-8 py-6 sm:px-12 sm:py-8 rounded-3xl
           shadow-2xl transform
-          animate-[scale-in_0.3s_ease-out]
+          animate-scale-in
           flex flex-col items-center gap-2
         `}
       >

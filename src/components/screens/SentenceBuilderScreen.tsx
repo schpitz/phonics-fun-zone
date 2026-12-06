@@ -2,13 +2,15 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { Volume2, Shuffle, Undo2 } from "lucide-react";
 import { GameButton } from "../ui/game-button";
 import { vocabularyManager, SentenceData, normalizeToken } from "@/data/vocabulary";
-import { getBuilderConfig, BUILDER_ROUND, ThreeLevel } from "@/data/gameRules";
+import { getBuilderConfig, BUILDER_ROUND, THREE_LEVELS, ThreeLevel } from "@/data/gameRules";
 import { useSpeech } from "@/hooks/useSpeech";
 import { useSoundEffects } from "@/hooks/useSoundEffects";
+import { SFX_MS } from "@/lib/audio";
 import { CelebrationFeedback } from "../CelebrationFeedback";
-import { LevelSelector, THREE_LEVELS } from "../LevelSelector";
-import { HebrewToggle } from "../HebrewToggle";
-import { BackToGamesButton } from "../BackToGamesButton";
+import { LevelSelector } from "../LevelSelector";
+import { ScreenLayout } from "../ScreenLayout";
+import { useTimeouts } from "@/hooks/useTimeouts";
+import { shuffle } from "@/lib/random";
 
 interface Props {
   showHebrew: boolean;
@@ -22,15 +24,6 @@ interface Tile {
   emoji?: string;
 }
 
-const shuffle = <T,>(a: T[]): T[] => {
-  const s = [...a];
-  for (let i = s.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [s[i], s[j]] = [s[j], s[i]];
-  }
-  return s;
-};
-
 export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Props) => {
   const [level, setLevel] = useState<ThreeLevel>(1);
   const [sentences, setSentences] = useState<SentenceData[]>(() =>
@@ -42,7 +35,8 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
   const [solved, setSolved] = useState(false);
   const [showCelebration, setShowCelebration] = useState(false);
   const { speakWord, speak, speechProps } = useSpeech();
-  const { playSuccess, playError } = useSoundEffects();
+  const { playSuccess, playError, playPop, playFanfare } = useSoundEffects();
+  const timeouts = useTimeouts();
 
   const cfg = getBuilderConfig(level);
   const sentence = sentences[index];
@@ -65,10 +59,12 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
   }, [sentence, cfg.showPictures, cfg.extraTiles]);
 
   const resetSentence = useCallback(() => {
+    timeouts.clearAll();
+    setShowCelebration(false);
     setChecked(null);
     setSolved(false);
     setPlaced([]);
-  }, []);
+  }, [timeouts]);
 
   useEffect(() => {
     if (!sentence) return;
@@ -86,9 +82,9 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
     resetSentence();
   };
 
-  const changeLevel = (l: number) => {
-    setLevel(l as ThreeLevel);
-    loadRound(l as ThreeLevel);
+  const changeLevel = (l: ThreeLevel) => {
+    setLevel(l);
+    loadRound(l);
   };
 
   const lockedCount = cfg.prefillFirst ? 1 : 0;
@@ -96,6 +92,7 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
 
   const addTile = (t: Tile) => {
     if (solved) return;
+    playPop();
     speakWord(t.text.replace(/[!.,?]/g, ""), `tile-${t.id}`);
     setChecked(null);
     setPlaced((p) => [...p, t]);
@@ -109,8 +106,15 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
 
   // ---- Pointer drag (mouse + touch) ----
   const dragRef = useRef<{ tile: Tile; from: "bank" | "answer"; index: number; sx: number; sy: number; moved: boolean } | null>(null);
-  const [ghost, setGhost] = useState<{ text: string; x: number; y: number } | null>(null);
+  // The floating tile is moved through a ref (no React re-render per pointer move);
+  // state only tracks "is dragging" (dragText) and which slot is hovered.
+  const [dragText, setDragText] = useState<string | null>(null);
   const [dropSlot, setDropSlot] = useState<number | null>(null);
+  const ghostRef = useRef<HTMLDivElement | null>(null);
+  const rafRef = useRef<number | null>(null);
+  // Latest values for the window listeners, which are registered only once.
+  const latest = useRef({ placed, lockedCount, addTile, removeTile, speakWord, playPop });
+  latest.current = { placed, lockedCount, addTile, removeTile, speakWord, playPop };
 
   const startDrag = (e: React.PointerEvent, tile: Tile, from: "bank" | "answer", index: number) => {
     if (solved || (from === "answer" && index < lockedCount)) return;
@@ -118,13 +122,30 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
   };
 
   useEffect(() => {
+    const place = (x: number, y: number) => {
+      if (ghostRef.current) {
+        ghostRef.current.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(1.1)`;
+      }
+    };
     const move = (e: PointerEvent) => {
       const d = dragRef.current;
       if (!d) return;
       if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 8) return;
-      d.moved = true;
       e.preventDefault();
-      setGhost({ text: d.tile.text, x: e.clientX, y: e.clientY });
+      if (!d.moved) {
+        // place the tile before it becomes visible, so it never flashes at the old spot
+        d.moved = true;
+        place(e.clientX, e.clientY);
+        setDragText(d.tile.text);
+      } else {
+        const { clientX: x, clientY: y } = e;
+        if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+        rafRef.current = requestAnimationFrame(() => {
+          rafRef.current = null;
+          place(x, y);
+        });
+      }
+      const { placed } = latest.current;
       const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
       const zone = el?.closest("[data-drop]")?.getAttribute("data-drop");
       if (zone === "answer") {
@@ -137,9 +158,14 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
     const up = (e: PointerEvent) => {
       const d = dragRef.current;
       dragRef.current = null;
-      setGhost(null);
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      setDragText(null);
       setDropSlot(null);
       if (!d) return;
+      const { lockedCount, addTile, removeTile, speakWord, playPop } = latest.current;
       if (!d.moved) {
         if (d.from === "bank") addTile(d.tile);
         else speakWord(d.tile.text.replace(/[!.,?]/g, ""), `tile-${d.tile.id}`);
@@ -149,6 +175,7 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
       const zone = el?.closest("[data-drop]")?.getAttribute("data-drop");
       const slotAttr = el?.closest("[data-slot]")?.getAttribute("data-slot");
       if (zone === "answer") {
+        playPop();
         speakWord(d.tile.text.replace(/[!.,?]/g, ""), `tile-${d.tile.id}`);
         setChecked(null);
         setPlaced((p) => {
@@ -169,8 +196,9 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };
-  });
+  }, []);
 
   const undo = () => {
     if (solved || placed.length <= lockedCount) return;
@@ -190,10 +218,12 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
       .trim();
     if (ok) {
       setSolved(true);
-      playSuccess();
+      const isLast = index + 1 >= sentences.length;
+      if (isLast) playFanfare();
+      else playSuccess();
       setShowCelebration(true);
-      speak(spoken, 0.5, false, "builder-answer");
-      setTimeout(() => {
+      timeouts.set(() => speak(spoken, 0.5, false, "builder-answer"), isLast ? SFX_MS.fanfare : SFX_MS.success);
+      timeouts.set(() => {
         setShowCelebration(false);
         if (index + 1 < sentences.length) setIndex(index + 1);
         else loadRound(level);
@@ -201,18 +231,14 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
     } else {
       setChecked(marks);
       playError();
-      if (spoken) setTimeout(() => speak(spoken, 0.5, false, "builder-answer"), 450);
+      if (spoken) timeouts.set(() => speak(spoken, 0.5, false, "builder-answer"), 450);
     }
   };
 
   const tileSize = cfg.sentenceLength >= 5 ? "text-lg sm:text-xl px-3 py-2" : "text-xl sm:text-2xl px-4 py-3";
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background via-background to-muted pb-28 px-4">
-      <div className="pt-4 flex items-center justify-between">
-        <BackToGamesButton onBack={onBack} />
-        <HebrewToggle showHebrew={showHebrew} onToggle={onToggleHebrew} />
-      </div>
+    <ScreenLayout onBack={onBack} showHebrew={showHebrew} onToggleHebrew={onToggleHebrew}>
       <div className="mt-2 text-center">
         <h2 className="text-2xl font-black text-foreground">Build the Sentence! 🧱</h2>
         <p className="text-muted-foreground font-semibold mt-1">
@@ -325,16 +351,15 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
         </GameButton>
       </div>
 
-      {ghost && (
-        <div
-          className="fixed z-50 pointer-events-none -translate-x-1/2 -translate-y-1/2 rounded-2xl font-black bg-primary text-primary-foreground shadow-button px-4 py-3 text-xl scale-110"
-          style={{ left: ghost.x, top: ghost.y }}
-        >
-          {ghost.text}
-        </div>
-      )}
+      <div
+        ref={ghostRef}
+        aria-hidden="true"
+        className={`fixed left-0 top-0 z-50 pointer-events-none rounded-2xl font-black bg-primary text-primary-foreground shadow-button px-4 py-3 text-xl ${dragText === null ? "hidden" : ""}`}
+      >
+        {dragText}
+      </div>
 
       <CelebrationFeedback show={showCelebration} />
-    </div>
+    </ScreenLayout>
   );
 };

@@ -18,6 +18,7 @@ export const Flashcards = ({ words, showHebrew }: FlashcardsProps) => {
   const { speakWord, speechProps } = useSpeech();
   const { playPop, playFanfare } = useSoundEffects();
   const swipeX = useRef<number | null>(null);
+  const swipedRef = useRef(false);
 
   useEffect(() => {
     setIndex(0);
@@ -68,13 +69,17 @@ export const Flashcards = ({ words, showHebrew }: FlashcardsProps) => {
         {...speechProps("flashcard")}
         className="w-[280px] h-[340px] [perspective:1000px] cursor-pointer select-none"
         style={{ touchAction: "pan-y" }}
-        onClick={() => { setFlipped((f) => !f); playPop(); }}
-        onPointerDown={(e) => (swipeX.current = e.clientX)}
+        onClick={() => {
+          if (swipedRef.current) { swipedRef.current = false; return; }
+          setFlipped((f) => !f);
+          playPop();
+        }}
+        onPointerDown={(e) => { swipeX.current = e.clientX; swipedRef.current = false; }}
         onPointerUp={(e) => {
           if (swipeX.current === null) return;
           const dx = e.clientX - swipeX.current;
           swipeX.current = null;
-          if (Math.abs(dx) > 50) { e.stopPropagation(); go(dx < 0 ? 1 : -1); }
+          if (Math.abs(dx) > 50) { swipedRef.current = true; e.stopPropagation(); go(dx < 0 ? 1 : -1); }
         }}
       >
         <div

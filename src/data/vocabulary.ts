@@ -1802,23 +1802,3 @@ export const letterSounds: Record<string, { sound: string; example: string; type
     { sound: "/juː/", example: "cute", type: "long" },
   ],
 };
-
-// ===== ENCOURAGEMENTS =====
-export const encouragements = [
-  "Great job! 🌟",
-  "Awesome! ⭐",
-  "You did it! 🎉",
-  "Super! 🚀",
-  "Amazing! 💫",
-  "Wonderful! 🎊",
-  "Perfect! ✨",
-  "Excellent! 🏆",
-  "Fantastic! 🌈",
-  "You rock! 🎸",
-  "Way to go! 👏",
-  "Brilliant! 💡",
-];
-
-export const getRandomEncouragement = (): string => {
-  return encouragements[Math.floor(Math.random() * encouragements.length)];
-};

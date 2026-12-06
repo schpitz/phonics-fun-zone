@@ -44,6 +44,6 @@ Everything below is already set up. Just open the folder and start working.
 
 ## Things to know
 - Lovable syncs two-way with `main`. Avoid editing in Lovable while `claude-dev` is unmerged, or changes will conflict.
-- The app uses `BrowserRouter`, so `vercel.json` rewrites all paths to `index.html`. Keep it.
+- The app has no router (one page; `App` renders `Index` directly), but keep `vercel.json`: it rewrites all paths to `index.html` so deep links and refreshes still load the app.
 - The user is non-technical: explain choices simply and say what needs their action (logins, clicks on Vercel/GitHub).
 - Docs: `ARCHITECTURE.md` (structure and data layer), `AGENTS.md` (rules: screen ids in `src/data/screens.ts`, TTS conventions), `roadmap.md` (task status), `CODEX.md` (older agent notes).

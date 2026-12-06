@@ -124,7 +124,35 @@ export const SortingGameScreen = ({ showHebrew, onToggleHebrew, onBack }: Sortin
 
   // Pointer drag (works for mouse + touch). A short tap without movement = hear the word.
   const dragRef = useRef<{ startX: number; startY: number; moved: boolean } | null>(null);
-  const [ghost, setGhost] = useState<{ x: number; y: number } | null>(null);
+  // The floating card is moved through a ref (no React re-render per pointer move);
+  // state only tracks "is dragging" and which basket is hovered.
+  const [isDragging, setIsDragging] = useState(false);
+  const ghostRef = useRef<HTMLDivElement | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  const moveGhost = (x: number, y: number) => {
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      if (ghostRef.current) {
+        ghostRef.current.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+      }
+    });
+  };
+
+  const endDrag = () => {
+    dragRef.current = null;
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    setIsDragging(false);
+    setDraggingOver(null);
+  };
+
+  useEffect(() => () => {
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+  }, []);
 
   const basketAt = (x: number, y: number) =>
     (document.elementFromPoint(x, y)?.closest("[data-basket]") as HTMLElement | null)?.dataset.basket ?? null;
@@ -139,16 +167,22 @@ export const SortingGameScreen = ({ showHebrew, onToggleHebrew, onBack }: Sortin
     if (!d) return;
     if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > 8) d.moved = true;
     if (d.moved) {
-      setGhost({ x: e.clientX, y: e.clientY });
+      if (!isDragging) {
+        // place the card before it becomes visible, so it never flashes at the old spot
+        if (ghostRef.current) {
+          ghostRef.current.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -50%)`;
+        }
+        setIsDragging(true);
+      } else {
+        moveGhost(e.clientX, e.clientY);
+      }
       setDraggingOver(basketAt(e.clientX, e.clientY));
     }
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
     const d = dragRef.current;
-    dragRef.current = null;
-    setGhost(null);
-    setDraggingOver(null);
+    endDrag();
     if (!d) return;
     if (!d.moved) {
       if (currentItem) speakWord(currentItem.word.english, "sort-card");
@@ -249,21 +283,20 @@ export const SortingGameScreen = ({ showHebrew, onToggleHebrew, onBack }: Sortin
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
-            onPointerCancel={() => { dragRef.current = null; setGhost(null); setDraggingOver(null); }}
+            onPointerCancel={endDrag}
           >
             <div key={currentIndex} className="text-5xl mb-1 animate-bounce-in">{currentItem.word.emoji}</div>
             <div className="text-xl font-black text-foreground">{currentItem.word.english}</div>
           </div>
 
-          {ghost && (
-            <div
-              className="fixed z-50 pointer-events-none -translate-x-1/2 -translate-y-1/2 bg-card rounded-2xl border-2 border-primary shadow-lg px-4 py-2 text-center opacity-90"
-              style={{ left: ghost.x, top: ghost.y }}
-            >
-              <div className="text-3xl">{currentItem.word.emoji}</div>
-              <div className="text-base font-black text-foreground">{currentItem.word.english}</div>
-            </div>
-          )}
+          <div
+            ref={ghostRef}
+            aria-hidden="true"
+            className={`fixed left-0 top-0 z-50 pointer-events-none bg-card rounded-2xl border-2 border-primary shadow-lg px-4 py-2 text-center opacity-90 ${isDragging ? "" : "hidden"}`}
+          >
+            <div className="text-3xl">{currentItem.word.emoji}</div>
+            <div className="text-base font-black text-foreground">{currentItem.word.english}</div>
+          </div>
 
           {/* Baskets */}
           <div className={`grid gap-3 ${categories.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>

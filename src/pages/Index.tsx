@@ -1,19 +1,48 @@
-import { useState, useEffect, useRef } from "react";
+import { lazy, Suspense, useState, useEffect, useRef } from "react";
 import { Navigation } from "@/components/Navigation";
 import { HomeScreen } from "@/components/screens/HomeScreen";
-import { LettersScreen } from "@/components/screens/LettersScreen";
-import { WordsScreen } from "@/components/screens/WordsScreen";
-import { SentencesScreen } from "@/components/screens/SentencesScreen";
-import { MatchingGameScreen } from "@/components/screens/MatchingGameScreen";
-import { SpellingGameScreen } from "@/components/screens/SpellingGameScreen";
-import { SortingGameScreen } from "@/components/screens/SortingGameScreen";
-import { SentenceBuilderScreen } from "@/components/screens/SentenceBuilderScreen";
-import { ListenPickScreen } from "@/components/screens/ListenPickScreen";
-import { AdminLogin } from "@/components/admin/AdminLogin";
-import { AdminPanel } from "@/components/admin/AdminPanel";
-
-import { GamesScreen } from "@/components/screens/GamesScreen";
 import type { Screen } from "@/data/screens";
+
+// Everything except Home is loaded on demand so the first load stays small.
+const importAdminLogin = () => import("@/components/admin/AdminLogin");
+const importAdminPanel = () => import("@/components/admin/AdminPanel");
+const importLetters = () => import("@/components/screens/LettersScreen");
+const importWords = () => import("@/components/screens/WordsScreen");
+const importSentences = () => import("@/components/screens/SentencesScreen");
+const importGames = () => import("@/components/screens/GamesScreen");
+const importMatching = () => import("@/components/screens/MatchingGameScreen");
+const importSpelling = () => import("@/components/screens/SpellingGameScreen");
+const importSorting = () => import("@/components/screens/SortingGameScreen");
+const importBuilder = () => import("@/components/screens/SentenceBuilderScreen");
+const importListening = () => import("@/components/screens/ListenPickScreen");
+
+const AdminLogin = lazy(() => importAdminLogin().then((m) => ({ default: m.AdminLogin })));
+const AdminPanel = lazy(() => importAdminPanel().then((m) => ({ default: m.AdminPanel })));
+const LettersScreen = lazy(() => importLetters().then((m) => ({ default: m.LettersScreen })));
+const WordsScreen = lazy(() => importWords().then((m) => ({ default: m.WordsScreen })));
+const SentencesScreen = lazy(() => importSentences().then((m) => ({ default: m.SentencesScreen })));
+const GamesScreen = lazy(() => importGames().then((m) => ({ default: m.GamesScreen })));
+const MatchingGameScreen = lazy(() => importMatching().then((m) => ({ default: m.MatchingGameScreen })));
+const SpellingGameScreen = lazy(() => importSpelling().then((m) => ({ default: m.SpellingGameScreen })));
+const SortingGameScreen = lazy(() => importSorting().then((m) => ({ default: m.SortingGameScreen })));
+const SentenceBuilderScreen = lazy(() => importBuilder().then((m) => ({ default: m.SentenceBuilderScreen })));
+const ListenPickScreen = lazy(() => importListening().then((m) => ({ default: m.ListenPickScreen })));
+
+// After the first paint, fetch the other screens in the background so later taps are instant (and work offline).
+const preloadScreens = () => {
+  [
+    importGames, importLetters, importWords, importSentences, importMatching,
+    importSpelling, importSorting, importBuilder, importListening,
+  ].forEach((load) => {
+    load().catch(() => {});
+  });
+};
+
+const AdminLoading = () => (
+  <div className="min-h-screen bg-background flex items-center justify-center text-muted-foreground font-bold">
+    Loading…
+  </div>
+);
 
 const Index = () => {
   const [currentScreen, setCurrentScreen] = useState<Screen>("home");
@@ -24,6 +53,14 @@ const Index = () => {
   // Secret admin access: triple-tap detection
   const tapCountRef = useRef(0);
   const tapTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    const idle = (window as Window & { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback;
+    const id = idle ? idle(preloadScreens) : window.setTimeout(preloadScreens, 1500);
+    return () => {
+      if (!idle) window.clearTimeout(id);
+    };
+  }, []);
 
   // Check for existing admin session
   useEffect(() => {
@@ -76,19 +113,23 @@ const Index = () => {
   // Show admin screens
   if (showAdminLogin && !isAdminLoggedIn) {
     return (
-      <AdminLogin 
-        onLogin={handleAdminLogin} 
-        onBack={() => setShowAdminLogin(false)} 
-      />
+      <Suspense fallback={<AdminLoading />}>
+        <AdminLogin
+          onLogin={handleAdminLogin}
+          onBack={() => setShowAdminLogin(false)}
+        />
+      </Suspense>
     );
   }
 
   if (isAdminLoggedIn) {
     return (
-      <AdminPanel 
-        onLogout={handleAdminLogout} 
-        onBack={() => setIsAdminLoggedIn(false)} 
-      />
+      <Suspense fallback={<AdminLoading />}>
+        <AdminPanel
+          onLogout={handleAdminLogout}
+          onBack={() => setIsAdminLoggedIn(false)}
+        />
+      </Suspense>
     );
   }
 
@@ -154,7 +195,9 @@ const Index = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      {renderScreen()}
+      <Suspense fallback={<div className="min-h-screen bg-background" />}>
+        {renderScreen()}
+      </Suspense>
       <Navigation currentScreen={currentScreen} onNavigate={setCurrentScreen} />
     </div>
   );

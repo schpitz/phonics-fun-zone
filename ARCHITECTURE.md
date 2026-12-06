@@ -24,13 +24,15 @@ Client-only React + Vite + TypeScript single-page app. No server or database: al
 ```text
 src/
 ├── main.tsx              React entry; mounts <App/>
-├── App.tsx               Providers (QueryClient, Tooltip, Toaster) + router
+├── App.tsx               Renders <Index/> directly (no router, no providers)
 ├── index.css             Design tokens (HSL CSS variables), global styles,
 │                         shared speaking effect for [data-speaking="true"]
 ├── pages/
-│   ├── Index.tsx         Screen state machine: holds current Screen, renders
-│   │                     the matching screen + bottom Navigation + admin overlay
-│   └── NotFound.tsx      404 route
+│   └── Index.tsx         Screen state machine: holds current Screen, renders
+│                         the matching screen + bottom Navigation + admin overlay.
+│                         Only HomeScreen + Navigation are in the entry chunk; every
+│                         other screen and the admin are React.lazy chunks (screens
+│                         are preloaded when the browser is idle after first paint)
 ├── data/
 │   ├── screens.ts        `Screen` union type and GAME_SCREENS list
 │   ├── vocabulary.ts     Unified word + sentence bank and manager:
@@ -50,10 +52,8 @@ src/
 │   │                     interrupts and replays (no screen disables buttons)
 │   ├── useSoundEffects.ts Web Audio tones: success, error, pop, fanfare (stable
 │   │                     callbacks, all on the shared context from lib/audio.ts)
-│   ├── useTimeouts.ts    Tracked setTimeout for games: set/clear/clearAll, all
-│   │                     cancelled on unmount; clearAll() on level change / new round
-│   ├── use-mobile.tsx    Viewport breakpoint hook
-│   └── use-toast.ts      shadcn toast state
+│   └── useTimeouts.ts    Tracked setTimeout for games: set/clear/clearAll, all
+│                         cancelled on unmount; clearAll() on level change / new round
 ├── components/
 │   ├── Navigation.tsx        5-tab bottom bar (Games tab active inside games)
 │   ├── BackToGamesButton.tsx "← Back" to the Games hub, used in each game
@@ -62,8 +62,6 @@ src/
 │   ├── HebrewToggle.tsx      Show/hide Hebrew translations
 │   ├── CelebrationFeedback.tsx Confetti burst, auto-hides within 2s
 │   ├── Flashcards.tsx        Flip-card mode used by WordsScreen
-│   ├── ProgressBar.tsx, NavLink.tsx, StarBurst.tsx, EncouragementPopup.tsx
-│   │                         Small helpers (some legacy/unused)
 │   ├── screens/              One file per screen
 │   │   ├── HomeScreen.tsx         Menu + hidden 5-tap admin trigger
 │   │   ├── LettersScreen.tsx      ABC
@@ -77,10 +75,12 @@ src/
 │   │   └── ListenPickScreen.tsx
 │   ├── admin/
 │   │   ├── AdminLogin.tsx         Credential gate, lockout, session
-│   │   ├── AdminPanel.tsx         Tabs container
+│   │   ├── AdminPanel.tsx         Tabs container + the sonner <Toaster/> (admin chunk only)
 │   │   ├── VocabularyManager.tsx  Word CRUD + per-screen toggles
 │   │   └── SentencesManager.tsx   Sentence CRUD + builder toggle
-│   └── ui/                   shadcn/ui primitives (button, select, dialog, ...)
+│   └── ui/                   Only the shadcn/ui primitives still in use (alert-dialog, badge,
+│                             button, dialog, input, label, select, sonner, switch, table,
+│                             tabs, textarea) plus game-button.tsx (kid-sized buttons)
 │                             plus game-button.tsx (kid-sized button variants)
 ├── lib/
 │   ├── utils.ts          `cn()` class merge helper
@@ -117,6 +117,7 @@ pages/Index.tsx ── renders ──► components/screens/<Screen>.tsx
 ```
 
 ## Conventions
+- No router and no app-wide providers; vite builds `vendor` (react) + one lazy chunk per screen/admin. Add new shadcn files with the generator only when needed.
 - No URL routing between screens; `Index.tsx` switches on the `Screen` id from `data/screens.ts`.
 - Every screen uses `ScreenLayout`; game timers go through `useTimeouts` (never a bare `setTimeout`).
 - Every screen reads content only through `vocabulary.ts` helpers, so admin toggles apply everywhere.

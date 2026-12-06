@@ -106,8 +106,15 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
 
   // ---- Pointer drag (mouse + touch) ----
   const dragRef = useRef<{ tile: Tile; from: "bank" | "answer"; index: number; sx: number; sy: number; moved: boolean } | null>(null);
-  const [ghost, setGhost] = useState<{ text: string; x: number; y: number } | null>(null);
+  // The floating tile is moved through a ref (no React re-render per pointer move);
+  // state only tracks "is dragging" (dragText) and which slot is hovered.
+  const [dragText, setDragText] = useState<string | null>(null);
   const [dropSlot, setDropSlot] = useState<number | null>(null);
+  const ghostRef = useRef<HTMLDivElement | null>(null);
+  const rafRef = useRef<number | null>(null);
+  // Latest values for the window listeners, which are registered only once.
+  const latest = useRef({ placed, lockedCount, addTile, removeTile, speakWord, playPop });
+  latest.current = { placed, lockedCount, addTile, removeTile, speakWord, playPop };
 
   const startDrag = (e: React.PointerEvent, tile: Tile, from: "bank" | "answer", index: number) => {
     if (solved || (from === "answer" && index < lockedCount)) return;
@@ -115,13 +122,30 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
   };
 
   useEffect(() => {
+    const place = (x: number, y: number) => {
+      if (ghostRef.current) {
+        ghostRef.current.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(1.1)`;
+      }
+    };
     const move = (e: PointerEvent) => {
       const d = dragRef.current;
       if (!d) return;
       if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 8) return;
-      d.moved = true;
       e.preventDefault();
-      setGhost({ text: d.tile.text, x: e.clientX, y: e.clientY });
+      if (!d.moved) {
+        // place the tile before it becomes visible, so it never flashes at the old spot
+        d.moved = true;
+        place(e.clientX, e.clientY);
+        setDragText(d.tile.text);
+      } else {
+        const { clientX: x, clientY: y } = e;
+        if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+        rafRef.current = requestAnimationFrame(() => {
+          rafRef.current = null;
+          place(x, y);
+        });
+      }
+      const { placed } = latest.current;
       const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
       const zone = el?.closest("[data-drop]")?.getAttribute("data-drop");
       if (zone === "answer") {
@@ -134,9 +158,14 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
     const up = (e: PointerEvent) => {
       const d = dragRef.current;
       dragRef.current = null;
-      setGhost(null);
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      setDragText(null);
       setDropSlot(null);
       if (!d) return;
+      const { lockedCount, addTile, removeTile, speakWord, playPop } = latest.current;
       if (!d.moved) {
         if (d.from === "bank") addTile(d.tile);
         else speakWord(d.tile.text.replace(/[!.,?]/g, ""), `tile-${d.tile.id}`);
@@ -167,8 +196,9 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };
-  });
+  }, []);
 
   const undo = () => {
     if (solved || placed.length <= lockedCount) return;
@@ -321,14 +351,13 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
         </GameButton>
       </div>
 
-      {ghost && (
-        <div
-          className="fixed z-50 pointer-events-none -translate-x-1/2 -translate-y-1/2 rounded-2xl font-black bg-primary text-primary-foreground shadow-button px-4 py-3 text-xl scale-110"
-          style={{ left: ghost.x, top: ghost.y }}
-        >
-          {ghost.text}
-        </div>
-      )}
+      <div
+        ref={ghostRef}
+        aria-hidden="true"
+        className={`fixed left-0 top-0 z-50 pointer-events-none rounded-2xl font-black bg-primary text-primary-foreground shadow-button px-4 py-3 text-xl ${dragText === null ? "hidden" : ""}`}
+      >
+        {dragText}
+      </div>
 
       <CelebrationFeedback show={showCelebration} />
     </ScreenLayout>

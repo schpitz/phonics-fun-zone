@@ -3,3 +3,4 @@
 - [x] Apply to ABC, Words, Flashcards, Read, Match, Spell, Sort, Build, and Listen.
 - [x] Test playback lifecycle and verify the pages in the browser.
 - [x] Improvement plan Batch 1: animation and visual fixes (self-hosted Nunito, celebration pop-in/restart fix, reduced motion, flashcard swipe, 3D Match flip, unused CSS removed).
+- [x] Improvement plan Batch 2: shared building blocks and game timers (one shuffle, HebrewToggle/LevelSelector/ScreenLayout reused everywhere, all difficulty rules in gameRules.ts, useTimeouts cancels game timers, Matching completion fix, +15 tests).

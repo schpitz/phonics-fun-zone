@@ -2,13 +2,14 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { Volume2, Shuffle, Undo2 } from "lucide-react";
 import { GameButton } from "../ui/game-button";
 import { vocabularyManager, SentenceData, normalizeToken } from "@/data/vocabulary";
-import { getBuilderConfig, BUILDER_ROUND, ThreeLevel } from "@/data/gameRules";
+import { getBuilderConfig, BUILDER_ROUND, THREE_LEVELS, ThreeLevel } from "@/data/gameRules";
 import { useSpeech } from "@/hooks/useSpeech";
 import { useSoundEffects } from "@/hooks/useSoundEffects";
 import { CelebrationFeedback } from "../CelebrationFeedback";
-import { LevelSelector, THREE_LEVELS } from "../LevelSelector";
-import { HebrewToggle } from "../HebrewToggle";
-import { BackToGamesButton } from "../BackToGamesButton";
+import { LevelSelector } from "../LevelSelector";
+import { ScreenLayout } from "../ScreenLayout";
+import { useTimeouts } from "@/hooks/useTimeouts";
+import { shuffle } from "@/lib/random";
 
 interface Props {
   showHebrew: boolean;
@@ -22,15 +23,6 @@ interface Tile {
   emoji?: string;
 }
 
-const shuffle = <T,>(a: T[]): T[] => {
-  const s = [...a];
-  for (let i = s.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [s[i], s[j]] = [s[j], s[i]];
-  }
-  return s;
-};
-
 export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Props) => {
   const [level, setLevel] = useState<ThreeLevel>(1);
   const [sentences, setSentences] = useState<SentenceData[]>(() =>
@@ -43,6 +35,7 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
   const [showCelebration, setShowCelebration] = useState(false);
   const { speakWord, speak, speechProps } = useSpeech();
   const { playSuccess, playError } = useSoundEffects();
+  const timeouts = useTimeouts();
 
   const cfg = getBuilderConfig(level);
   const sentence = sentences[index];
@@ -65,10 +58,12 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
   }, [sentence, cfg.showPictures, cfg.extraTiles]);
 
   const resetSentence = useCallback(() => {
+    timeouts.clearAll();
+    setShowCelebration(false);
     setChecked(null);
     setSolved(false);
     setPlaced([]);
-  }, []);
+  }, [timeouts]);
 
   useEffect(() => {
     if (!sentence) return;
@@ -86,9 +81,9 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
     resetSentence();
   };
 
-  const changeLevel = (l: number) => {
-    setLevel(l as ThreeLevel);
-    loadRound(l as ThreeLevel);
+  const changeLevel = (l: ThreeLevel) => {
+    setLevel(l);
+    loadRound(l);
   };
 
   const lockedCount = cfg.prefillFirst ? 1 : 0;
@@ -193,7 +188,7 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
       playSuccess();
       setShowCelebration(true);
       speak(spoken, 0.5, false, "builder-answer");
-      setTimeout(() => {
+      timeouts.set(() => {
         setShowCelebration(false);
         if (index + 1 < sentences.length) setIndex(index + 1);
         else loadRound(level);
@@ -201,18 +196,14 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
     } else {
       setChecked(marks);
       playError();
-      if (spoken) setTimeout(() => speak(spoken, 0.5, false, "builder-answer"), 450);
+      if (spoken) timeouts.set(() => speak(spoken, 0.5, false, "builder-answer"), 450);
     }
   };
 
   const tileSize = cfg.sentenceLength >= 5 ? "text-lg sm:text-xl px-3 py-2" : "text-xl sm:text-2xl px-4 py-3";
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background via-background to-muted pb-28 px-4">
-      <div className="pt-4 flex items-center justify-between">
-        <BackToGamesButton onBack={onBack} />
-        <HebrewToggle showHebrew={showHebrew} onToggle={onToggleHebrew} />
-      </div>
+    <ScreenLayout onBack={onBack} showHebrew={showHebrew} onToggleHebrew={onToggleHebrew}>
       <div className="mt-2 text-center">
         <h2 className="text-2xl font-black text-foreground">Build the Sentence! 🧱</h2>
         <p className="text-muted-foreground font-semibold mt-1">
@@ -335,6 +326,6 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
       )}
 
       <CelebrationFeedback show={showCelebration} />
-    </div>
+    </ScreenLayout>
   );
 };

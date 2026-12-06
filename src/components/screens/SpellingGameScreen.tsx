@@ -1,11 +1,15 @@
 import { useState, useCallback, useEffect, useMemo } from "react";
 import { Shuffle, Volume2, Keyboard, Undo2 } from "lucide-react";
 import { GameButton } from "../ui/game-button";
-import { BackToGamesButton } from "../BackToGamesButton";
+import { ScreenLayout } from "../ScreenLayout";
+import { LevelSelector } from "../LevelSelector";
 import { vocabularyManager, UnifiedWord } from "@/data/vocabulary";
 import { useSpeech } from "@/hooks/useSpeech";
 import { useSoundEffects } from "@/hooks/useSoundEffects";
 import { CelebrationFeedback } from "../CelebrationFeedback";
+import { getSpellingConfig, SPELLING_LEVEL_OPTIONS } from "@/data/gameRules";
+import { useTimeouts } from "@/hooks/useTimeouts";
+import { shuffle } from "@/lib/random";
 
 interface SpellingGameScreenProps {
   showHebrew: boolean;
@@ -13,40 +17,12 @@ interface SpellingGameScreenProps {
   onBack: () => void;
 }
 
-const shuffleArray = <T,>(array: T[]): T[] => {
-  const shuffled = [...array];
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
-  return shuffled;
-};
-
 const ABC_LAYOUT = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 const QWERTY_LAYOUT = [
   ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"],
   ["A", "S", "D", "F", "G", "H", "J", "K", "L"],
   ["Z", "X", "C", "V", "B", "N", "M"],
 ];
-
-// Difficulty determines number of missing letters
-// Difficulty config: word length range + missing letters
-const getDifficultyConfig = (difficulty: number) => {
-  switch (difficulty) {
-    case 1: // Easy: 2-4 letters, 1 missing
-      return { missingLetters: 1, minLength: 2, maxLength: 4, label: "Easy" };
-    case 2: // Medium: 4-5 letters, 1 missing
-      return { missingLetters: 1, minLength: 4, maxLength: 5, label: "Medium" };
-    case 3: // Hard: 4-5 letters, 2 missing
-      return { missingLetters: 2, minLength: 4, maxLength: 5, label: "Hard" };
-    case 4: // Expert: 5-6 letters, 2 missing
-      return { missingLetters: 2, minLength: 5, maxLength: 6, label: "Expert" };
-    case 5: // Master: 7+ letters, 3 missing
-      return { missingLetters: 3, minLength: 7, maxLength: 12, label: "Master" };
-    default:
-      return { missingLetters: 1, minLength: 2, maxLength: 4, label: "Easy" };
-  }
-};
 
 export const SpellingGameScreen = ({
   showHebrew,
@@ -64,7 +40,8 @@ export const SpellingGameScreen = ({
   const { playSuccess, playError } = useSoundEffects();
 
   const currentWord = wordList[currentWordIndex];
-  const difficultyConfig = getDifficultyConfig(difficulty);
+  const difficultyConfig = getSpellingConfig(difficulty);
+  const timeouts = useTimeouts();
 
   // Compute unlocked letters for Easy/Medium
   const unlockedLetters = useMemo(() => {
@@ -73,12 +50,12 @@ export const SpellingGameScreen = ({
     const correctLetters = new Set(word.split(""));
     const allLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
     const wrongLetters = allLetters.filter((l) => !correctLetters.has(l));
-    const maxUnlocked = difficulty === 1 ? 5 : 10;
+    const maxUnlocked = difficultyConfig.unlockedLetters ?? 10;
     // Start with correct letters, then fill with random wrong ones
     const needed = Math.max(0, maxUnlocked - correctLetters.size);
-    const shuffledWrong = shuffleArray(wrongLetters).slice(0, needed);
+    const shuffledWrong = shuffle(wrongLetters).slice(0, needed);
     return new Set([...correctLetters, ...shuffledWrong]);
-  }, [currentWord, difficulty]);
+  }, [currentWord, difficulty, difficultyConfig.unlockedLetters]);
 
   // Generate word puzzle with missing letters based on difficulty
   const puzzle = useMemo(() => {
@@ -94,7 +71,7 @@ export const SpellingGameScreen = ({
 
     // Pick random indices to hide
     const indices = wordLetters.map((_, i) => i);
-    const missingIndices = shuffleArray(indices)
+    const missingIndices = shuffle(indices)
       .slice(0, numMissing)
       .sort((a, b) => a - b);
 
@@ -106,21 +83,23 @@ export const SpellingGameScreen = ({
   }, [currentWord, difficultyConfig.missingLetters]);
 
   const loadWords = useCallback(() => {
+    timeouts.clearAll();
     const words = vocabularyManager.getWordsForSpelling(difficulty, 10);
     setWordList(words);
     setCurrentWordIndex(0);
     setUserInput([]);
     setIsCorrect(null);
-  }, [difficulty]);
+  }, [difficulty, timeouts]);
 
   useEffect(() => {
     loadWords();
   }, [loadWords]);
 
   useEffect(() => {
+    timeouts.clearAll();
     setUserInput([]);
     setIsCorrect(null);
-  }, [currentWordIndex]);
+  }, [currentWordIndex, timeouts]);
 
   const handleLetterClick = (letter: string) => {
     if (isCorrect !== null || userInput.length >= puzzle.missingIndices.length)
@@ -148,13 +127,14 @@ export const SpellingGameScreen = ({
       setIsCorrect(false);
       playError();
       // Speak the correct word so user hears it
-      setTimeout(() => speakWord(currentWord.english, "spell-picture"), 300);
-      setTimeout(() => setIsCorrect(null), 1500);
+      timeouts.set(() => speakWord(currentWord.english, "spell-picture"), 300);
+      timeouts.set(() => setIsCorrect(null), 1500);
       setUserInput([]);
     }
   };
 
   const nextWord = () => {
+    timeouts.clearAll();
     if (currentWordIndex < wordList.length - 1) {
       setCurrentWordIndex((prev) => prev + 1);
     } else {
@@ -188,27 +168,17 @@ export const SpellingGameScreen = ({
   if (!currentWord) return null;
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background via-background to-muted pb-28 px-3 sm:px-4 overflow-x-hidden">
+    <ScreenLayout
+      onBack={onBack}
+      showHebrew={showHebrew}
+      onToggleHebrew={onToggleHebrew}
+      className="px-3 sm:px-4 overflow-x-hidden"
+    >
       {/* Celebration feedback */}
       <CelebrationFeedback 
         show={showCelebration} 
         onComplete={() => setShowCelebration(false)} 
       />
-      {/* Hebrew toggle */}
-      <div className="pt-4 flex items-center justify-between">
-        <BackToGamesButton onBack={onBack} />
-        <button
-          onClick={onToggleHebrew}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-muted hover:bg-muted/80 transition-colors text-sm font-bold"
-        >
-          <span className="text-lg">🇮🇱</span>
-          <span
-            className={showHebrew ? "text-foreground" : "text-muted-foreground"}
-          >
-            {showHebrew ? "עברית" : "Hebrew"}
-          </span>
-        </button>
-      </div>
 
       {/* Header */}
       <div className="mt-4 text-center">
@@ -221,31 +191,7 @@ export const SpellingGameScreen = ({
       </div>
 
       {/* Difficulty selector */}
-      <div className="mt-4 flex flex-col items-center gap-2">
-        <p className="text-sm font-bold text-muted-foreground">Choose Difficulty</p>
-        <div className="flex justify-center gap-1.5 bg-muted/50 p-2 rounded-2xl w-full max-w-md">
-          {[
-            { level: 1, label: "Easy", icon: "🌟" },
-            { level: 2, label: "Med", icon: "⭐" },
-            { level: 3, label: "Hard", icon: "🔥" },
-            { level: 4, label: "Pro", icon: "💪" },
-            { level: 5, label: "Max", icon: "🏆" },
-          ].map((d) => (
-            <button
-              key={d.level}
-              onClick={() => handleDifficultyChange(d.level)}
-              className={`flex flex-col items-center flex-1 py-1.5 rounded-xl text-[10px] sm:text-xs font-bold transition-all ${
-                difficulty === d.level
-                  ? "bg-primary text-primary-foreground shadow-button scale-105"
-                  : "bg-card text-muted-foreground hover:bg-card/80"
-              }`}
-            >
-              <span className="text-sm sm:text-lg">{d.icon}</span>
-              <span>{d.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
+      <LevelSelector value={difficulty} onChange={handleDifficultyChange} levels={SPELLING_LEVEL_OPTIONS} />
 
       {/* Word to spell - clickable emoji */}
       <div className="mt-6 flex flex-col items-center">
@@ -432,6 +378,6 @@ export const SpellingGameScreen = ({
           New Words
         </GameButton>
       </div>
-    </div>
+    </ScreenLayout>
   );
 };

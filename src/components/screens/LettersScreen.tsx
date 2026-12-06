@@ -3,6 +3,7 @@ import { Volume2, ArrowLeft, ArrowRight, Shuffle } from "lucide-react";
 import { GameButton } from "../ui/game-button";
 import { vocabularyManager, letters, letterSounds } from "@/data/vocabulary";
 import { useSpeech } from "@/hooks/useSpeech";
+import { ScreenLayout } from "../ScreenLayout";
 
 interface LettersScreenProps {
   showHebrew: boolean;
@@ -78,19 +79,7 @@ export const LettersScreen = ({
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background via-background to-muted pb-28 px-4">
-      {/* Hebrew toggle */}
-      <div className="pt-4 flex justify-end">
-        <button
-          onClick={onToggleHebrew}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-muted hover:bg-muted/80 transition-colors text-sm font-bold"
-        >
-          <span className="text-lg">🇮🇱</span>
-          <span className={showHebrew ? "text-foreground" : "text-muted-foreground"}>
-            {showHebrew ? "עברית" : "Hebrew"}
-          </span>
-        </button>
-      </div>
+    <ScreenLayout showHebrew={showHebrew} onToggleHebrew={onToggleHebrew}>
 
       {/* Letter display - both uppercase and lowercase */}
       <div className="flex flex-col items-center mt-4">
@@ -256,6 +245,6 @@ export const LettersScreen = ({
           ))}
         </div>
       </div>
-    </div>
+    </ScreenLayout>
   );
 };

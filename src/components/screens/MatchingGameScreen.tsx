@@ -1,11 +1,15 @@
 import { useState, useCallback, useEffect } from "react";
 import { Shuffle, RotateCcw, Trophy } from "lucide-react";
 import { GameButton } from "../ui/game-button";
-import { BackToGamesButton } from "../BackToGamesButton";
+import { ScreenLayout } from "../ScreenLayout";
+import { LevelSelector } from "../LevelSelector";
 import { vocabularyManager } from "@/data/vocabulary";
 import { useSpeech } from "@/hooks/useSpeech";
 import { useSoundEffects } from "@/hooks/useSoundEffects";
 import { CelebrationFeedback } from "../CelebrationFeedback";
+import { MATCHING_LEVELS, MATCHING_LEVEL_OPTIONS, MatchingLevel } from "@/data/gameRules";
+import { useTimeouts } from "@/hooks/useTimeouts";
+import { shuffle } from "@/lib/random";
 
 interface MatchingGameScreenProps {
   showHebrew: boolean;
@@ -23,15 +27,6 @@ interface Card {
   isFlipped: boolean;
   isMatched: boolean;
 }
-
-type Difficulty = "easy" | "medium" | "hard" | "expert";
-
-const difficultyConfig: Record<Difficulty, { pairs: number; cols: number; label: string }> = {
-  easy: { pairs: 8, cols: 4, label: "Easy (4×4)" },
-  medium: { pairs: 10, cols: 4, label: "Medium (4×5)" },
-  hard: { pairs: 12, cols: 4, label: "Hard (4×6)" },
-  expert: { pairs: 15, cols: 5, label: "Expert (5×6)" },
-};
 
 // Character images mapping - using placeholder images that represent the characters
 const characterImages: Record<string, string> = {
@@ -111,15 +106,6 @@ const characterImages: Record<string, string> = {
   "Purple": "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=200&h=200&fit=crop",
 };
 
-const shuffleArray = <T,>(array: T[]): T[] => {
-  const shuffled = [...array];
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
-  return shuffled;
-};
-
 // Dynamic font sizing - maximize size to fill the card
 const getTextStyle = (text: string, isMultiWord: boolean): string => {
   if (isMultiWord) {
@@ -146,7 +132,7 @@ export const MatchingGameScreen = ({
   onToggleHebrew,
   onBack,
 }: MatchingGameScreenProps) => {
-  const [difficulty, setDifficulty] = useState<Difficulty>("easy");
+  const [difficulty, setDifficulty] = useState<MatchingLevel>("easy");
   const [cards, setCards] = useState<Card[]>([]);
   const [selectedCards, setSelectedCards] = useState<Card[]>([]);
   const [matchedPairs, setMatchedPairs] = useState(0);
@@ -156,9 +142,13 @@ export const MatchingGameScreen = ({
   const { speakWord, speechProps } = useSpeech();
   const { playSuccess } = useSoundEffects();
 
-  const config = difficultyConfig[difficulty];
+  const config = MATCHING_LEVELS[difficulty];
+  const timeouts = useTimeouts();
 
   const initializeGame = useCallback(() => {
+    timeouts.clearAll();
+    setIsChecking(false);
+    setShowCelebration(false);
     const selectedWords = vocabularyManager.getWordsForMatching(config.pairs);
     
     const newCards: Card[] = [];
@@ -186,15 +176,22 @@ export const MatchingGameScreen = ({
       });
     });
 
-    setCards(shuffleArray(newCards));
+    setCards(shuffle(newCards));
     setSelectedCards([]);
     setMatchedPairs(0);
     setGameComplete(false);
-  }, [config.pairs]);
+  }, [config.pairs, timeouts]);
 
   useEffect(() => {
     initializeGame();
   }, [initializeGame]);
+
+  // Game is complete when every card of a non-empty deck is matched
+  useEffect(() => {
+    if (cards.length > 0 && cards.every((c) => c.isMatched)) {
+      timeouts.set(() => setGameComplete(true), 500);
+    }
+  }, [cards, timeouts]);
 
   const handleCardClick = (card: Card) => {
     if (isChecking || card.isFlipped || card.isMatched || selectedCards.length >= 2) {
@@ -215,7 +212,7 @@ export const MatchingGameScreen = ({
     if (newSelected.length === 2) {
       setIsChecking(true);
       
-      setTimeout(() => {
+      timeouts.set(() => {
         const [first, second] = newSelected;
         
         if (first.pairId === second.pairId) {
@@ -228,11 +225,6 @@ export const MatchingGameScreen = ({
           setMatchedPairs((prev) => prev + 1);
           setShowCelebration(true);
           playSuccess();
-
-          // Check if game is complete
-          if (matchedPairs + 1 === config.pairs) {
-            setTimeout(() => setGameComplete(true), 500);
-          }
         } else {
           // No match - flip cards back
           setCards((prev) =>
@@ -250,30 +242,17 @@ export const MatchingGameScreen = ({
     }
   };
 
-  const handleDifficultyChange = (newDifficulty: Difficulty) => {
+  const handleDifficultyChange = (newDifficulty: MatchingLevel) => {
     setDifficulty(newDifficulty);
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background via-background to-muted pb-28 px-4">
+    <ScreenLayout onBack={onBack} showHebrew={showHebrew} onToggleHebrew={onToggleHebrew}>
       {/* Celebration feedback */}
       <CelebrationFeedback 
         show={showCelebration} 
         onComplete={() => setShowCelebration(false)} 
       />
-      {/* Hebrew toggle */}
-      <div className="pt-4 flex items-center justify-between">
-        <BackToGamesButton onBack={onBack} />
-        <button
-          onClick={onToggleHebrew}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-muted hover:bg-muted/80 transition-colors text-sm font-bold"
-        >
-          <span className="text-lg">🇮🇱</span>
-          <span className={showHebrew ? "text-foreground" : "text-muted-foreground"}>
-            {showHebrew ? "עברית" : "Hebrew"}
-          </span>
-        </button>
-      </div>
 
       {/* Header */}
       <div className="mt-2 text-center">
@@ -286,24 +265,7 @@ export const MatchingGameScreen = ({
       </div>
 
       {/* Difficulty selector */}
-      <div className="mt-4 flex justify-center gap-2">
-        {(Object.keys(difficultyConfig) as Difficulty[]).map((level) => (
-          <button
-            key={level}
-            onClick={() => handleDifficultyChange(level)}
-            className={`
-              px-4 py-2 rounded-xl text-sm font-bold transition-all
-              ${
-                difficulty === level
-                  ? "bg-primary text-primary-foreground shadow-button"
-                  : "bg-muted text-muted-foreground hover:bg-muted/80"
-              }
-            `}
-          >
-            {difficultyConfig[level].label}
-          </button>
-        ))}
-      </div>
+      <LevelSelector value={difficulty} onChange={handleDifficultyChange} levels={MATCHING_LEVEL_OPTIONS} />
 
       {/* Game complete celebration */}
       {gameComplete && (
@@ -428,6 +390,6 @@ export const MatchingGameScreen = ({
           Match English words with their pictures! 🖼️
         </p>
       </div>
-    </div>
+    </ScreenLayout>
   );
 };

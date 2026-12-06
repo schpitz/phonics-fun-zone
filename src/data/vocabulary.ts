@@ -1,6 +1,9 @@
 // ===== UNIFIED VOCABULARY SYSTEM =====
 // Single source of truth for all words across all sections
 
+import { shuffle } from "@/lib/random";
+import { getSpellingConfig } from "./gameRules";
+
 export interface UnifiedWord {
   id: string;
   english: string;
@@ -59,7 +62,7 @@ export const pickDistractors = (
     w => w.id !== target.id && w.english.toLowerCase() !== target.english.toLowerCase() && w.emoji !== target.emoji
   );
   const preferred = sameCategory === null ? base : base.filter(w => (w.category === target.category) === sameCategory);
-  const ordered = [...shuffleArray(preferred), ...shuffleArray(base.filter(w => !preferred.includes(w)))];
+  const ordered = [...shuffle(preferred), ...shuffle(base.filter(w => !preferred.includes(w)))];
   const result: UnifiedWord[] = [];
   const emojis = new Set<string>([target.emoji]);
   for (const w of ordered) {
@@ -84,16 +87,6 @@ const getDifficultyFromLength = (word: string): 1 | 2 | 3 | 4 | 5 => {
   if (len <= 5) return 3;
   if (len <= 6) return 4;
   return 5;
-};
-
-// Helper function to shuffle array
-const shuffleArray = <T>(array: T[]): T[] => {
-  const shuffled = [...array];
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
-  return shuffled;
 };
 
 // Franchise/fictional categories that should not appear in the matching game
@@ -1706,7 +1699,7 @@ class VocabularyManager {
       w.enabledForABC && 
       w.english.toLowerCase().includes(letter.toLowerCase())
     );
-    return shuffleArray(filtered).slice(0, count);
+    return shuffle(filtered).slice(0, count);
   }
 
   // For Words screen - get words by category
@@ -1715,13 +1708,13 @@ class VocabularyManager {
     if (category && category !== 'All') {
       filtered = filtered.filter(w => w.category === category);
     }
-    return shuffleArray(filtered).slice(0, count);
+    return shuffle(filtered).slice(0, count);
   }
 
   // For Matching screen - get random pairs
   getWordsForMatching(count: number = 6): UnifiedWord[] {
     const filtered = this.vocabulary.filter(w => w.enabledForMatching && isPictorialEmoji(w.emoji));
-    return shuffleArray(filtered).slice(0, count);
+    return shuffle(filtered).slice(0, count);
   }
 
   // For Sorting screen - get words enabled for sorting
@@ -1731,24 +1724,15 @@ class VocabularyManager {
 
   // For Spelling screen - get words by difficulty
   getWordsForSpelling(difficulty: number, count: number = 10): UnifiedWord[] {
-    // Define word length ranges for each difficulty
-    const lengthConfig: Record<number, { min: number; max: number }> = {
-      1: { min: 2, max: 4 },  // Easy: 2-4 letters
-      2: { min: 4, max: 5 },  // Medium: 4-5 letters
-      3: { min: 4, max: 5 },  // Hard: 4-5 letters (2 missing)
-      4: { min: 5, max: 6 },  // Expert: 5-6 letters
-      5: { min: 7, max: 20 }, // Master: 7+ letters
-    };
-    
-    const config = lengthConfig[difficulty] || lengthConfig[1];
-    
+    const config = getSpellingConfig(difficulty);
+
     const filtered = this.vocabulary.filter(w => {
       if (!w.enabledForSpelling) return false;
       const len = w.english.replace(/\s/g, '').length;
-      return len >= config.min && len <= config.max;
+      return len >= config.minLength && len <= config.maxLength;
     });
     
-    return shuffleArray(filtered).slice(0, count);
+    return shuffle(filtered).slice(0, count);
   }
 
   // For Listen & Pick - words enabled for listening that have a picture
@@ -1763,7 +1747,7 @@ class VocabularyManager {
 
   // Sentences of an exact word length, enabled for the Sentence Builder
   getSentencesByLength(n: number, count: number = 5): SentenceData[] {
-    return shuffleArray(
+    return shuffle(
       this.sentences.filter(s => s.enabledForBuilder !== false && s.words.length === n)
     ).slice(0, count);
   }
@@ -1777,7 +1761,7 @@ class VocabularyManager {
 
   // For Sentences screen - get random sentences
   getRandomSentences(count: number = 3): SentenceData[] {
-    return shuffleArray(this.sentences).slice(0, count);
+    return shuffle(this.sentences).slice(0, count);
   }
 }
 

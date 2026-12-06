@@ -39,18 +39,23 @@ src/
 │   │                     Listening, enabledForBuilder), query helpers
 │   │                     (getWordsForX, getDistractors, getSentencesByLength,
 │   │                     findWord), letter data, icon sanitizing
-│   └── gameRules.ts      Pure difficulty configs for Build + Listen
+│   └── gameRules.ts      All difficulty rules: MATCHING_LEVELS, SPELLING_LEVELS
+│                         (+ unlocked letters, picker options), SORTING_LEVELS +
+│                         SORTABLE_CATEGORIES, Build/Listen configs, THREE_LEVELS
 ├── hooks/
 │   ├── useSpeech.ts      Browser TTS wrapper: rates, voice choice, word-boundary
 │   │                     index, speakingSource + speechProps(source) attributes,
 │   │                     cross-instance cancel, unmount guard
 │   ├── useSoundEffects.ts Web Audio tones: success, error, pop, fanfare
+│   ├── useTimeouts.ts    Tracked setTimeout for games: set/clear/clearAll, all
+│   │                     cancelled on unmount; clearAll() on level change / new round
 │   ├── use-mobile.tsx    Viewport breakpoint hook
 │   └── use-toast.ts      shadcn toast state
 ├── components/
 │   ├── Navigation.tsx        5-tab bottom bar (Games tab active inside games)
 │   ├── BackToGamesButton.tsx "← Back" to the Games hub, used in each game
-│   ├── LevelSelector.tsx     Shared difficulty button row
+│   ├── ScreenLayout.tsx      Shared page wrapper (gradient, nav padding, Back + Hebrew row)
+│   ├── LevelSelector.tsx     Shared generic difficulty picker (all 5 games)
 │   ├── HebrewToggle.tsx      Show/hide Hebrew translations
 │   ├── CelebrationFeedback.tsx Confetti burst, auto-hides within 2s
 │   ├── Flashcards.tsx        Flip-card mode used by WordsScreen
@@ -74,10 +79,15 @@ src/
 │   │   └── SentencesManager.tsx   Sentence CRUD + builder toggle
 │   └── ui/                   shadcn/ui primitives (button, select, dialog, ...)
 │                             plus game-button.tsx (kid-sized button variants)
-├── lib/utils.ts          `cn()` class merge helper
+├── lib/
+│   ├── utils.ts          `cn()` class merge helper
+│   └── random.ts         `shuffle()` (the single Fisher–Yates copy)
 └── test/                 Vitest suites
     ├── setup.ts               jsdom setup
     ├── newGames.test.ts       Build/Listen rules + vocabulary helpers
+    ├── gameRules.test.ts      Matching/Spelling/Sorting level values
+    ├── random.test.ts         shuffle copies, keeps elements
+    ├── useTimeouts.test.ts    Timers cancelled by clearAll() and unmount
     ├── pictorialIcons.test.ts Icon sanitizing (no "=" style signs)
     ├── speechFeedback.test.ts Speaking-source lifecycle
     └── example.test.ts
@@ -101,6 +111,7 @@ pages/Index.tsx ── renders ──► components/screens/<Screen>.tsx
 
 ## Conventions
 - No URL routing between screens; `Index.tsx` switches on the `Screen` id from `data/screens.ts`.
+- Every screen uses `ScreenLayout`; game timers go through `useTimeouts` (never a bare `setTimeout`).
 - Every screen reads content only through `vocabulary.ts` helpers, so admin toggles apply everywhere.
 - Every spoken, tappable element uses `speechProps(sourceId)` so the speaking glow is identical app-wide.
 - Colors come from CSS variables in `index.css`; components use semantic Tailwind classes.

@@ -3,6 +3,7 @@ import { Play, Shuffle, Volume2, Minus, Plus } from "lucide-react";
 import { GameButton } from "../ui/game-button";
 import { vocabularyManager, SentenceData } from "@/data/vocabulary";
 import { useSpeech } from "@/hooks/useSpeech";
+import { ScreenLayout } from "../ScreenLayout";
 
 interface SentencesScreenProps {
   showHebrew: boolean;
@@ -51,19 +52,7 @@ export const SentencesScreen = ({
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background via-background to-muted pb-28 px-4">
-      {/* Hebrew toggle */}
-      <div className="pt-4 flex justify-end">
-        <button
-          onClick={onToggleHebrew}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-muted hover:bg-muted/80 transition-colors text-sm font-bold"
-        >
-          <span className="text-lg">🇮🇱</span>
-          <span className={showHebrew ? "text-foreground" : "text-muted-foreground"}>
-            {showHebrew ? "עברית" : "Hebrew"}
-          </span>
-        </button>
-      </div>
+    <ScreenLayout showHebrew={showHebrew} onToggleHebrew={onToggleHebrew}>
 
       {/* Header */}
       <div className="mt-4 text-center">
@@ -186,6 +175,6 @@ export const SentencesScreen = ({
           ))}
         </div>
       </div>
-    </div>
+    </ScreenLayout>
   );
 };

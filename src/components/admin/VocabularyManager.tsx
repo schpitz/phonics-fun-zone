@@ -1,5 +1,7 @@
-import { useState, useMemo } from "react";
-import { vocabularyManager, UnifiedWord } from "@/data/vocabulary";
+import { useState, useMemo, useRef } from "react";
+import { vocabularyManager, getDefaultWords, UnifiedWord } from "@/data/vocabulary";
+import { useWordImage, invalidateWordImage } from "@/hooks/useWordImage";
+import { putImage, deleteImage, resizeToSquareBlob } from "@/lib/imageStore";
 import { GameButton } from "@/components/ui/game-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -31,6 +33,18 @@ import {
 import { Plus, Edit2, Trash2, Search, Filter } from "lucide-react";
 import { toast } from "sonner";
 
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+const defaultImageById = new Map(getDefaultWords().map(w => [w.id, w.image]));
+
+// Staged photo change in the dialog, applied on Save
+type PhotoChange = { type: "replace"; blob: Blob; previewUrl: string } | { type: "remove" } | { type: "restore" };
+
+const WordThumb = ({ word }: { word: UnifiedWord }) => {
+  const src = useWordImage(word);
+  if (!src) return null;
+  return <img src={src} alt="" className="w-8 h-8 rounded object-cover" />;
+};
+
 export const VocabularyManager = () => {
   const [words, setWords] = useState<UnifiedWord[]>(() => vocabularyManager.getAllWords());
   const [searchTerm, setSearchTerm] = useState("");
@@ -39,6 +53,9 @@ export const VocabularyManager = () => {
   
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingWord, setEditingWord] = useState<UnifiedWord | null>(null);
+  const [photoChange, setPhotoChange] = useState<PhotoChange | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const currentPhoto = useWordImage(editingWord ?? undefined);
   
   // Form state
   const [formData, setFormData] = useState({
@@ -69,6 +86,37 @@ export const VocabularyManager = () => {
     });
   }, [words, searchTerm, categoryFilter, difficultyFilter]);
 
+  const clearPhotoChange = () => {
+    setPhotoChange(prev => {
+      if (prev?.type === "replace") URL.revokeObjectURL(prev.previewUrl);
+      return null;
+    });
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const stagePhoto = (change: PhotoChange | null) => {
+    setPhotoChange(prev => {
+      if (prev?.type === "replace") URL.revokeObjectURL(prev.previewUrl);
+      return change;
+    });
+  };
+
+  const handlePhotoPicked = async (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > MAX_PHOTO_BYTES) {
+      toast.error("That photo is too big (max 10 MB)");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+    try {
+      const blob = await resizeToSquareBlob(file, 256);
+      stagePhoto({ type: "replace", blob, previewUrl: URL.createObjectURL(blob) });
+    } catch (error) {
+      console.error("Could not read photo:", error);
+      toast.error("Could not use that file. Try a JPG or PNG photo.");
+    }
+  };
+
   const resetForm = () => {
     setFormData({
       english: "",
@@ -85,6 +133,7 @@ export const VocabularyManager = () => {
       enabledForSpelling: true,
     });
     setEditingWord(null);
+    clearPhotoChange();
   };
 
   const openAddDialog = () => {
@@ -93,6 +142,7 @@ export const VocabularyManager = () => {
   };
 
   const openEditDialog = (word: UnifiedWord) => {
+    clearPhotoChange();
     setEditingWord(word);
     setFormData({
       english: word.english,
@@ -111,18 +161,38 @@ export const VocabularyManager = () => {
     setIsDialogOpen(true);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!formData.english.trim() || !formData.hebrew.trim()) {
       toast.error("English and Hebrew are required");
       return;
     }
 
-    if (editingWord) {
-      vocabularyManager.updateWord(editingWord.id, formData);
-      toast.success("Word updated successfully");
-    } else {
-      vocabularyManager.addWord(formData);
-      toast.success("Word added successfully");
+    try {
+      let id: string;
+      if (editingWord) {
+        id = editingWord.id;
+        vocabularyManager.updateWord(id, formData);
+      } else {
+        id = vocabularyManager.addWord(formData).id;
+      }
+
+      if (photoChange?.type === "replace") {
+        await putImage(id, photoChange.blob);
+        invalidateWordImage(id);
+        vocabularyManager.updateWord(id, { image: `idb:${id}` });
+      } else if (photoChange?.type === "remove") {
+        vocabularyManager.updateWord(id, { image: "" });
+        await deleteImage(id).catch(() => undefined);
+        invalidateWordImage(id);
+      } else if (photoChange?.type === "restore") {
+        vocabularyManager.restoreDefaultImage(id);
+        await deleteImage(id).catch(() => undefined);
+        invalidateWordImage(id);
+      }
+      toast.success(editingWord ? "Word updated successfully" : "Word added successfully");
+    } catch (error) {
+      console.error("Could not save photo:", error);
+      toast.error("The word was saved, but the photo could not be saved on this device");
     }
 
     setWords(vocabularyManager.getAllWords());
@@ -132,6 +202,7 @@ export const VocabularyManager = () => {
 
   const handleDelete = (id: string) => {
     vocabularyManager.deleteWord(id);
+    deleteImage(id).then(() => invalidateWordImage(id)).catch(() => undefined);
     setWords(vocabularyManager.getAllWords());
     toast.success("Word deleted successfully");
   };
@@ -157,6 +228,15 @@ export const VocabularyManager = () => {
     };
     return colors[difficulty] || "";
   };
+
+  // Photo shown in the dialog: the staged change if any, else the word's current photo
+  const defaultPhoto = editingWord ? defaultImageById.get(editingWord.id) : undefined;
+  const shownPhoto =
+    photoChange?.type === "replace" ? photoChange.previewUrl
+    : photoChange?.type === "remove" ? undefined
+    : photoChange?.type === "restore" ? defaultPhoto
+    : currentPhoto;
+  const canRestorePhoto = !!defaultPhoto && (photoChange ? photoChange.type !== "restore" : editingWord?.image !== defaultPhoto);
 
   return (
     <div className="space-y-4">
@@ -244,7 +324,7 @@ export const VocabularyManager = () => {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-12">Emoji</TableHead>
+                <TableHead className="w-12">Emoji / Photo</TableHead>
                 <TableHead>English</TableHead>
                 <TableHead>Hebrew</TableHead>
                 <TableHead>Category</TableHead>
@@ -256,7 +336,12 @@ export const VocabularyManager = () => {
             <TableBody>
               {filteredWords.slice(0, 100).map((word) => (
                 <TableRow key={word.id}>
-                  <TableCell className="text-xl">{word.emoji}</TableCell>
+                  <TableCell className="text-xl">
+                    <div className="flex items-center gap-1">
+                      {word.emoji}
+                      <WordThumb word={word} />
+                    </div>
+                  </TableCell>
                   <TableCell className="font-medium">{word.english}</TableCell>
                   <TableCell className="text-right" dir="rtl">{word.hebrew}</TableCell>
                   <TableCell>
@@ -408,6 +493,39 @@ export const VocabularyManager = () => {
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Photo</Label>
+              <div className="flex items-center gap-3">
+                <div className="w-24 h-24 rounded-lg border bg-muted flex items-center justify-center overflow-hidden text-sm text-muted-foreground">
+                  {shownPhoto ? <img src={shownPhoto} alt="" className="w-full h-full object-cover" /> : "No photo"}
+                </div>
+                <div className="flex flex-col gap-2 items-start">
+                  <input
+                    ref={fileInputRef}
+                    id="photo"
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => handlePhotoPicked(e.target.files?.[0])}
+                  />
+                  <GameButton variant="ghost" size="sm" onClick={() => fileInputRef.current?.click()}>
+                    Replace photo
+                  </GameButton>
+                  {shownPhoto && (
+                    <GameButton variant="ghost" size="sm" onClick={() => stagePhoto({ type: "remove" })}>
+                      Remove photo
+                    </GameButton>
+                  )}
+                  {canRestorePhoto && (
+                    <GameButton variant="ghost" size="sm" onClick={() => stagePhoto({ type: "restore" })}>
+                      Restore default photo
+                    </GameButton>
+                  )}
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">Photos you upload are saved on this device only.</p>
             </div>
 
             <div className="space-y-3 pt-2">

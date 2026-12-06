@@ -77,5 +77,8 @@ npm run build    # production build into dist/
 - **Desktop Chrome**: click the install icon in the address bar
 - **Mobile**: "Add to Home Screen" from the browser menu
 
+## 🖼️ Credits
+Word photos from Unsplash (used under the Unsplash license).
+
 ## 📄 License
 Private project.

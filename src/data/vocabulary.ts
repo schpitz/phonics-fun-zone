@@ -8,6 +8,7 @@ import { shuffle } from "@/lib/random";
 import { getSpellingConfig } from "./gameRules";
 import { defaultVocabulary } from "./defaultVocabulary";
 import { defaultSentences } from "./defaultSentences";
+import { getDefaultImage } from "./wordImages";
 import { isPictorialEmoji, normalizeToken, pickDistractors, slugify } from "./vocabularyUtils";
 
 export interface UnifiedWord {
@@ -24,6 +25,8 @@ export interface UnifiedWord {
   enabledForSorting: boolean;
   enabledForListening: boolean;
   enabledForSpelling: boolean;
+  // Photo: a path under /images/words, "idb:<word id>" (uploaded, stored in IndexedDB), or "" (no photo, use emoji)
+  image?: string;
 }
 
 export interface SentenceData {
@@ -103,7 +106,13 @@ const withFlagDefaults = (w: Omit<UnifiedWord, "enabledForSorting" | "enabledFor
   enabledForListening: w.enabledForListening ?? w.enabledForMatching ?? true,
 });
 
-export const getDefaultWords = (): UnifiedWord[] => withStableIds(defaultVocabulary, "w-").map(withFlagDefaults);
+const withDefaultImage = (w: UnifiedWord): UnifiedWord => {
+  const image = getDefaultImage(w.english);
+  return image ? { ...w, image } : w;
+};
+
+export const getDefaultWords = (): UnifiedWord[] =>
+  withStableIds(defaultVocabulary, "w-").map(withFlagDefaults).map(withDefaultImage);
 export const getDefaultSentences = (): SentenceData[] => withStableIds(defaultSentences, "s-");
 
 const generateId = (prefix: string, taken: (id: string) => boolean): string => {
@@ -326,6 +335,18 @@ export const createVocabularyManager = (storage: VocabularyStorage) => {
       return true;
     },
 
+    // Restore a default word's photo: drop the `image` override (no-op for added words)
+    restoreDefaultImage(id: string): boolean {
+      if (!defaultWordById.has(id) || !vocabulary.some(w => w.id === id)) return false;
+      const patch = overrides.words.edited[id];
+      if (patch && "image" in patch) {
+        delete patch.image;
+        if (Object.keys(patch).length === 0) delete overrides.words.edited[id];
+        commit();
+      }
+      return true;
+    },
+
     // Delete a word
     deleteWord(id: string): boolean {
       if (!deleteItem(overrides.words, defaultWordById, vocabulary, id)) return false;
@@ -390,7 +411,7 @@ export const createVocabularyManager = (storage: VocabularyStorage) => {
 
     // For Matching screen - get random pairs
     getWordsForMatching(count: number = 6): UnifiedWord[] {
-      const filtered = vocabulary.filter(w => w.enabledForMatching && isPictorialEmoji(w.emoji));
+      const filtered = vocabulary.filter(w => w.enabledForMatching && (!!w.image || isPictorialEmoji(w.emoji)));
       return shuffle(filtered).slice(0, count);
     },
 

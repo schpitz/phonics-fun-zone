@@ -10,6 +10,7 @@ import { CelebrationFeedback } from "../CelebrationFeedback";
 import { MATCHING_LEVELS, MATCHING_LEVEL_OPTIONS, MatchingLevel } from "@/data/gameRules";
 import { useTimeouts } from "@/hooks/useTimeouts";
 import { shuffle } from "@/lib/random";
+import { useWordImage } from "@/hooks/useWordImage";
 
 interface MatchingGameScreenProps {
   showHebrew: boolean;
@@ -20,91 +21,13 @@ interface MatchingGameScreenProps {
 interface Card {
   id: string;
   content: string;
-  imageUrl?: string;
+  image?: string; // word photo: path or "idb:<id>" (resolved by useWordImage)
   type: "english" | "image";
   pairId: string;
   englishWord: string;
   isFlipped: boolean;
   isMatched: boolean;
 }
-
-// Character images mapping - using placeholder images that represent the characters
-const characterImages: Record<string, string> = {
-  // Mario characters
-  "Mario": "https://images.unsplash.com/photo-1566576912321-d58ddd7a6088?w=200&h=200&fit=crop",
-  "Luigi": "https://images.unsplash.com/photo-1560343090-f0409e92791a?w=200&h=200&fit=crop",
-  "Peach": "https://images.unsplash.com/photo-1490750967868-88aa4486c946?w=200&h=200&fit=crop",
-  "Toad": "https://images.unsplash.com/photo-1509423350716-97f9360b4e09?w=200&h=200&fit=crop",
-  "Bowser": "https://images.unsplash.com/photo-1597140943860-eb0e3e0fd723?w=200&h=200&fit=crop",
-  "Yoshi": "https://images.unsplash.com/photo-1504006833117-8886a355efbf?w=200&h=200&fit=crop",
-  
-  // Sonic characters
-  "Sonic": "https://images.unsplash.com/photo-1578662996442-48f60103fc96?w=200&h=200&fit=crop",
-  "Tails": "https://images.unsplash.com/photo-1474511320723-9a56873571b7?w=200&h=200&fit=crop",
-  "Knuckles": "https://images.unsplash.com/photo-1587300003388-59208cc962cb?w=200&h=200&fit=crop",
-  "Amy": "https://images.unsplash.com/photo-1490750967868-88aa4486c946?w=200&h=200&fit=crop",
-  "Shadow": "https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=200&h=200&fit=crop",
-  "Eggman": "https://images.unsplash.com/photo-1606567595334-d39972c85dfd?w=200&h=200&fit=crop",
-  
-  // Paw Patrol
-  "Chase": "https://images.unsplash.com/photo-1587300003388-59208cc962cb?w=200&h=200&fit=crop",
-  "Marshall": "https://images.unsplash.com/photo-1583511655857-d19b40a7a54e?w=200&h=200&fit=crop",
-  "Skye": "https://images.unsplash.com/photo-1587300003388-59208cc962cb?w=200&h=200&fit=crop",
-  "Rubble": "https://images.unsplash.com/photo-1517849845537-4d257902454a?w=200&h=200&fit=crop",
-  "Rocky": "https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=200&h=200&fit=crop",
-  "Zuma": "https://images.unsplash.com/photo-1518717758536-85ae29035b6d?w=200&h=200&fit=crop",
-  
-  // Animals
-  "Dog": "https://images.unsplash.com/photo-1587300003388-59208cc962cb?w=200&h=200&fit=crop",
-  "Cat": "https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=200&h=200&fit=crop",
-  "Bird": "https://images.unsplash.com/photo-1444464666168-49d633b86797?w=200&h=200&fit=crop",
-  "Fish": "https://images.unsplash.com/photo-1524704654690-b56c05c78a00?w=200&h=200&fit=crop",
-  "Lion": "https://images.unsplash.com/photo-1546182990-dffeafbe841d?w=200&h=200&fit=crop",
-  "Elephant": "https://images.unsplash.com/photo-1557050543-4d5f4e07ef46?w=200&h=200&fit=crop",
-  "Monkey": "https://images.unsplash.com/photo-1540573133985-87b6da6d54a9?w=200&h=200&fit=crop",
-  "Rabbit": "https://images.unsplash.com/photo-1585110396000-c9ffd4e4b308?w=200&h=200&fit=crop",
-  "Horse": "https://images.unsplash.com/photo-1553284965-83fd3e82fa5a?w=200&h=200&fit=crop",
-  "Bear": "https://images.unsplash.com/photo-1589656966895-2f33e7653819?w=200&h=200&fit=crop",
-  
-  // Family
-  "Mom": "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=200&h=200&fit=crop",
-  "Dad": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&h=200&fit=crop",
-  "Brother": "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=200&h=200&fit=crop",
-  "Sister": "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=200&h=200&fit=crop",
-  "Baby": "https://images.unsplash.com/photo-1519689680058-324335c77eba?w=200&h=200&fit=crop",
-  "Grandma": "https://images.unsplash.com/photo-1581579186913-45ac3e6efe93?w=200&h=200&fit=crop",
-  "Grandpa": "https://images.unsplash.com/photo-1566616213894-2d4e1baee5d8?w=200&h=200&fit=crop",
-  
-  // Home objects
-  "Table": "https://images.unsplash.com/photo-1518455027359-f3f8164ba6bd?w=200&h=200&fit=crop",
-  "Chair": "https://images.unsplash.com/photo-1506439773649-6e0eb8cfb237?w=200&h=200&fit=crop",
-  "Bed": "https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?w=200&h=200&fit=crop",
-  "Door": "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=200&h=200&fit=crop",
-  "Window": "https://images.unsplash.com/photo-1509644851169-2acc08aa25b5?w=200&h=200&fit=crop",
-  "Lamp": "https://images.unsplash.com/photo-1507473885765-e6ed057f782c?w=200&h=200&fit=crop",
-  
-  // Body parts
-  "Hand": "https://images.unsplash.com/photo-1577896851231-70ef18881754?w=200&h=200&fit=crop",
-  "Eye": "https://images.unsplash.com/photo-1494869042583-f6c911f04b4c?w=200&h=200&fit=crop",
-  "Ear": "https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=200&h=200&fit=crop",
-  "Nose": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&h=200&fit=crop",
-  "Mouth": "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=200&h=200&fit=crop",
-  
-  // Soccer
-  "Ball": "https://images.unsplash.com/photo-1575361204480-aadea25e6e68?w=200&h=200&fit=crop",
-  "Goal": "https://images.unsplash.com/photo-1551958219-acbc608c6377?w=200&h=200&fit=crop",
-  "Player": "https://images.unsplash.com/photo-1431324155629-1a6deb1dec8d?w=200&h=200&fit=crop",
-  "Referee": "https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=200&h=200&fit=crop",
-  "Trophy": "https://images.unsplash.com/photo-1567427017947-545c5f8d16ad?w=200&h=200&fit=crop",
-  
-  // Colors
-  "Red": "https://images.unsplash.com/photo-1557682250-33bd709cbe85?w=200&h=200&fit=crop",
-  "Blue": "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=200&h=200&fit=crop",
-  "Green": "https://images.unsplash.com/photo-1560807707-8cc77767d783?w=200&h=200&fit=crop",
-  "Yellow": "https://images.unsplash.com/photo-1576086213369-97a306d36557?w=200&h=200&fit=crop",
-  "Orange": "https://images.unsplash.com/photo-1557800636-894a64c1696f?w=200&h=200&fit=crop",
-  "Purple": "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=200&h=200&fit=crop",
-};
 
 // Dynamic font sizing - maximize size to fill the card
 const getTextStyle = (text: string, isMultiWord: boolean): string => {
@@ -125,6 +48,29 @@ const getTextStyle = (text: string, isMultiWord: boolean): string => {
   if (len <= 7) return "text-sm sm:text-base md:text-lg";
   if (len <= 9) return "text-xs sm:text-sm md:text-base";
   return "text-[11px] sm:text-xs md:text-sm";
+};
+
+// Back face of an image card: photo if available, else emoji, else the word text.
+// A photo that fails to load falls back to the emoji (or word) through the hidden span.
+const ImageCardFace = ({ image, emoji, englishWord }: { image?: string; emoji: string; englishWord: string }) => {
+  const photo = useWordImage({ image });
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [photo]);
+  const fallback = emoji || englishWord;
+  const fallbackClass = emoji
+    ? "text-4xl sm:text-5xl md:text-6xl"
+    : `${getTextStyle(englishWord, englishWord.includes(" "))} font-black text-center`;
+  if (photo && !failed) {
+    return (
+      <img
+        src={photo}
+        alt={englishWord}
+        className="w-full h-full object-cover rounded-xl"
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+  return <span className={fallbackClass}>{fallback}</span>;
 };
 
 export const MatchingGameScreen = ({
@@ -167,7 +113,7 @@ export const MatchingGameScreen = ({
       newCards.push({
         id: `img-${index}`,
         content: word.emoji,
-        imageUrl: characterImages[word.english],
+        image: word.image,
         type: "image",
         pairId: `pair-${index}`,
         englishWord: word.english,
@@ -341,18 +287,8 @@ export const MatchingGameScreen = ({
                       : "bg-primary text-primary-foreground shadow-glow-primary"
                   }`}
                 >
-                  {card.type === "image" && card.imageUrl ? (
-                    <img
-                      src={card.imageUrl}
-                      alt={card.englishWord}
-                      className="w-full h-full object-cover rounded-xl"
-                      onError={(e) => {
-                        e.currentTarget.style.display = 'none';
-                        e.currentTarget.nextElementSibling?.classList.remove('hidden');
-                      }}
-                    />
-                  ) : card.type === "image" ? (
-                    <span className="text-4xl sm:text-5xl md:text-6xl">{card.content}</span>
+                  {card.type === "image" ? (
+                    <ImageCardFace image={card.image} emoji={card.content} englishWord={card.englishWord} />
                   ) : hasMultipleWords ? (
                     <span className={`${getTextStyle(card.content, true)} font-black leading-none text-center flex flex-col`}>
                       {words.slice(0, 2).map((word, i) => (
@@ -363,10 +299,6 @@ export const MatchingGameScreen = ({
                     <span className={`${getTextStyle(card.content, false)} font-black text-center whitespace-nowrap`}>
                       {card.content}
                     </span>
-                  )}
-                  {/* Hidden emoji fallback */}
-                  {card.type === "image" && (
-                    <span className="hidden text-4xl sm:text-5xl md:text-6xl">{card.content}</span>
                   )}
                 </div>
               </div>

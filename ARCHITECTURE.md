@@ -11,7 +11,9 @@ Client-only React + Vite + TypeScript single-page app. No server or database: al
 ├── vitest.config.ts      Test runner config (jsdom, src/test/setup.ts)
 ├── tailwind.config.ts    Theme tokens, all custom keyframes (confetti-burst, scale-in, wiggle, float, ...)
 ├── components.json       shadcn/ui generator config
-├── public/               Static assets: favicon, PWA icons (192/512), robots.txt
+├── public/               Static assets: favicon, PWA icons (192/512), robots.txt,
+│                         images/words/<slug>.jpg (54 word photos, precached for offline)
+├── scripts/              download-word-images.mjs (one-off: copies the Unsplash photos into public/images/words)
 ├── README.md             User-facing overview + per-screen logic
 ├── ARCHITECTURE.md       This file: file organization
 ├── CODEX.md              Detailed data flow / implementation notes
@@ -43,6 +45,8 @@ src/
 │   │                     and letter data below so old imports keep working
 │   ├── defaultVocabulary.ts  Default word list (content only, no ids)
 │   ├── defaultSentences.ts   Default sentences (content only, no ids)
+│   ├── wordImages.ts     Default photo path per English word (`defaultWordImages`, `getDefaultImage`);
+│   │                     applied to default words in getDefaultWords as `image`
 │   ├── letters.ts        `letters`, `letterSounds`, `LetterData`
 │   ├── vocabularyUtils.ts normalizeToken, isPictorialEmoji, pickDistractors,
 │   │                     getDifficultyFromLength, slugify
@@ -57,6 +61,8 @@ src/
 │   │                     interrupts and replays (no screen disables buttons)
 │   ├── useSoundEffects.ts Web Audio tones: success, error, pop, fanfare (stable
 │   │                     callbacks, all on the shared context from lib/audio.ts)
+│   ├── useWordImage.ts   `useWordImage(word)` → photo URL: plain paths as is, `idb:<id>` loaded
+│   │                     from IndexedDB as an object URL (module-level cache, `invalidateWordImage`)
 │   └── useTimeouts.ts    Tracked setTimeout for games: set/clear/clearAll, all
 │                         cancelled on unmount; clearAll() on level change / new round
 ├── components/
@@ -90,12 +96,15 @@ src/
 ├── lib/
 │   ├── utils.ts          `cn()` class merge helper
 │   ├── random.ts         `shuffle()` (the single Fisher–Yates copy)
+│   ├── imageStore.ts     IndexedDB wrapper (db `abc-fun-images`, store `images`, key = word id) for
+│   │                     photos uploaded in the admin + `resizeToSquareBlob` (256×256 webp/jpeg)
 │   └── audio.ts          Shared lazy AudioContext singleton `getAudioContext()` (resumes
 │                         if suspended, null if unsupported, unlocked on first pointerdown
 │                         for iOS) + `SFX_MS` sound durations used to delay speech
 └── test/                 Vitest suites
     ├── setup.ts               jsdom setup
     ├── vocabularyStorage.test.ts Overrides storage: delete/edit/add persist, reset, v1 migration, id uniqueness
+    ├── wordImages.test.ts     Default photos, "" override, restore default photo, Match accepts photo-only words
     ├── newGames.test.ts       Build/Listen rules + vocabulary helpers
     ├── gameRules.test.ts      Matching/Spelling/Sorting level values
     ├── random.test.ts         shuffle copies, keeps elements
@@ -138,7 +147,14 @@ Defaults ship in the bundle with stable ids (`w-<slug of english>`, `s-<slug>`; 
 No edits means the key is absent. Deleted defaults stay deleted; new defaults shipped later appear
 automatically. Old format (`unified_vocabulary` / `unified_sentences`) is migrated once on first load
 and removed only after v2 was written; if migration fails the old keys stay untouched.
-`edited` holds partial objects, so a future optional field (e.g. word `image`) needs no storage change.
+`edited` holds partial objects, so an optional field such as word `image` needs no storage change.
+
+### Word photos
+`UnifiedWord.image` is a path (`/images/words/dog.jpg`, from `wordImages.ts`), `idb:<word id>` (photo uploaded in
+the admin) or `""` (no photo, use the emoji). Uploads are center-cropped, resized to 256×256 and kept as a Blob in
+IndexedDB (`abc-fun-images`) on that device only; the word's `image` override points at it. "Restore default photo"
+removes the `image` override (`restoreDefaultImage`). The photos in `public/images/words` are precached by the PWA
+(`jpg,jpeg,webp` in workbox `globPatterns`).
 
 ## Conventions
 - No router and no app-wide providers; vite builds `vendor` (react) + one lazy chunk per screen/admin. Add new shadcn files with the generator only when needed.

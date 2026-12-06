@@ -35,12 +35,17 @@ src/
 │                         are preloaded when the browser is idle after first paint)
 ├── data/
 │   ├── screens.ts        `Screen` union type and GAME_SCREENS list
-│   ├── vocabulary.ts     Unified word + sentence bank and manager:
-│   │                     defaults, localStorage load/merge/save, per-screen
-│   │                     flags (enabledForABC/Words/Matching/Spelling/Sorting/
-│   │                     Listening, enabledForBuilder), query helpers
-│   │                     (getWordsForX, getDistractors, getSentencesByLength,
-│   │                     findWord), letter data, icon sanitizing
+│   ├── vocabulary.ts     Types (UnifiedWord, SentenceData), `createVocabularyManager(storage)`
+│   │                     and the `vocabularyManager` singleton: effective list = defaults −
+│   │                     deleted + edits + added, per-screen flags, query helpers
+│   │                     (getWordsForX, getDistractors, getSentencesByLength, findWord),
+│   │                     overrides storage + one-time v1 migration. Re-exports the helpers
+│   │                     and letter data below so old imports keep working
+│   ├── defaultVocabulary.ts  Default word list (content only, no ids)
+│   ├── defaultSentences.ts   Default sentences (content only, no ids)
+│   ├── letters.ts        `letters`, `letterSounds`, `LetterData`
+│   ├── vocabularyUtils.ts normalizeToken, isPictorialEmoji, pickDistractors,
+│   │                     getDifficultyFromLength, slugify
 │   └── gameRules.ts      All difficulty rules: MATCHING_LEVELS, SPELLING_LEVELS
 │                         (+ unlocked letters, picker options), SORTING_LEVELS +
 │                         SORTABLE_CATEGORIES, Build/Listen configs, THREE_LEVELS
@@ -90,6 +95,7 @@ src/
 │                         for iOS) + `SFX_MS` sound durations used to delay speech
 └── test/                 Vitest suites
     ├── setup.ts               jsdom setup
+    ├── vocabularyStorage.test.ts Overrides storage: delete/edit/add persist, reset, v1 migration, id uniqueness
     ├── newGames.test.ts       Build/Listen rules + vocabulary helpers
     ├── gameRules.test.ts      Matching/Spelling/Sorting level values
     ├── random.test.ts         shuffle copies, keeps elements
@@ -115,6 +121,24 @@ pages/Index.tsx ── renders ──► components/screens/<Screen>.tsx
                                    ├──► hooks/useSpeech.ts  (TTS + speechProps glow)
                                    └──► hooks/useSoundEffects.ts
 ```
+
+## Data storage model
+Defaults ship in the bundle with stable ids (`w-<slug of english>`, `s-<slug>`; a repeated slug gets `-2`).
+`localStorage` holds only the admin's changes, under `abc_fun_overrides_v2`:
+
+```json
+{
+  "words": { "added": [ { "id": "a-k3j2h1g", "english": "Zebra", "...": "full word" } ],
+             "edited": { "w-hippo": { "hebrew": "..." } },
+             "deleted": ["w-rhino"] },
+  "sentences": { "added": [], "edited": {}, "deleted": [] }
+}
+```
+
+No edits means the key is absent. Deleted defaults stay deleted; new defaults shipped later appear
+automatically. Old format (`unified_vocabulary` / `unified_sentences`) is migrated once on first load
+and removed only after v2 was written; if migration fails the old keys stay untouched.
+`edited` holds partial objects, so a future optional field (e.g. word `image`) needs no storage change.
 
 ## Conventions
 - No router and no app-wide providers; vite builds `vendor` (react) + one lazy chunk per screen/admin. Add new shadcn files with the generator only when needed.

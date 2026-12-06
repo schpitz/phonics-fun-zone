@@ -243,7 +243,7 @@ export const LettersScreen = ({
               key={l.letter}
               onClick={() => goToLetter(index)}
               className={`
-                aspect-square rounded-lg text-sm font-bold transition-all
+                aspect-square rounded-lg text-sm font-bold transition-[background-color,color,box-shadow]
                 ${
                   index === currentIndex
                     ? "bg-primary text-primary-foreground shadow-glow-primary"

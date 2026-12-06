@@ -9,7 +9,7 @@ Client-only React + Vite + TypeScript single-page app. No server or database: al
 ├── index.html            App shell, title + meta tags
 ├── vite.config.ts        Vite config, `@` alias -> src, VitePWA (manifest, offline cache)
 ├── vitest.config.ts      Test runner config (jsdom, src/test/setup.ts)
-├── tailwind.config.ts    Theme tokens, custom keyframes (confetti-burst, wiggle, ...)
+├── tailwind.config.ts    Theme tokens, all custom keyframes (confetti-burst, scale-in, wiggle, float, ...)
 ├── components.json       shadcn/ui generator config
 ├── public/               Static assets: favicon, PWA icons (192/512), robots.txt
 ├── README.md             User-facing overview + per-screen logic

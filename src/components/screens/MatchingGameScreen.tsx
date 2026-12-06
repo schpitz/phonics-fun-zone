@@ -120,6 +120,27 @@ const shuffleArray = <T,>(array: T[]): T[] => {
   return shuffled;
 };
 
+// Dynamic font sizing - maximize size to fill the card
+const getTextStyle = (text: string, isMultiWord: boolean): string => {
+  if (isMultiWord) {
+    // For multi-word: show on 2 lines with larger fonts
+    const longestWord = Math.max(...text.split(" ").map((w) => w.length));
+    if (longestWord <= 3) return "text-lg sm:text-xl md:text-2xl";
+    if (longestWord <= 5) return "text-base sm:text-lg md:text-xl";
+    if (longestWord <= 7) return "text-sm sm:text-base md:text-lg";
+    return "text-xs sm:text-sm md:text-base";
+  }
+  // Single word: maximize font size - be aggressive
+  const len = text.length;
+  if (len <= 3) return "text-2xl sm:text-3xl md:text-4xl";
+  if (len <= 4) return "text-xl sm:text-2xl md:text-3xl";
+  if (len <= 5) return "text-lg sm:text-xl md:text-2xl";
+  if (len <= 6) return "text-base sm:text-lg md:text-xl";
+  if (len <= 7) return "text-sm sm:text-base md:text-lg";
+  if (len <= 9) return "text-xs sm:text-sm md:text-base";
+  return "text-[11px] sm:text-xs md:text-sm";
+};
+
 export const MatchingGameScreen = ({
   showHebrew,
   onToggleHebrew,
@@ -317,28 +338,8 @@ export const MatchingGameScreen = ({
           // Check if word contains multiple words (spaces)
           const hasMultipleWords = card.content.includes(" ");
           const words = card.content.split(" ");
-          
-          // Dynamic font sizing - maximize size to fill the card
-          const getTextStyle = (text: string, isMultiWord: boolean) => {
-            if (isMultiWord) {
-              // For multi-word: show on 2 lines with larger fonts
-              const longestWord = Math.max(...words.map(w => w.length));
-              if (longestWord <= 3) return "text-lg sm:text-xl md:text-2xl";
-              if (longestWord <= 5) return "text-base sm:text-lg md:text-xl";
-              if (longestWord <= 7) return "text-sm sm:text-base md:text-lg";
-              return "text-xs sm:text-sm md:text-base";
-            }
-            // Single word: maximize font size - be aggressive
-            const len = text.length;
-            if (len <= 3) return "text-2xl sm:text-3xl md:text-4xl";
-            if (len <= 4) return "text-xl sm:text-2xl md:text-3xl";
-            if (len <= 5) return "text-lg sm:text-xl md:text-2xl";
-            if (len <= 6) return "text-base sm:text-lg md:text-xl";
-            if (len <= 7) return "text-sm sm:text-base md:text-lg";
-            if (len <= 9) return "text-xs sm:text-sm md:text-base";
-            return "text-[11px] sm:text-xs md:text-sm";
-          };
-          
+          const revealed = card.isFlipped || card.isMatched;
+
           return (
             <button
               key={card.id}
@@ -346,48 +347,63 @@ export const MatchingGameScreen = ({
               onClick={() => handleCardClick(card)}
               disabled={card.isFlipped || card.isMatched || isChecking}
               className={`
-                aspect-square rounded-2xl font-black
-                transition-all duration-300 transform flex items-center justify-center p-1
+                group aspect-square rounded-2xl font-black p-0
+                transition-transform duration-300 [perspective:600px]
                 ${
                   card.isMatched
-                    ? "bg-accent text-accent-foreground scale-95 opacity-60"
+                    ? "scale-95"
                     : card.isFlipped
-                    ? "bg-primary text-primary-foreground shadow-glow-primary scale-105"
-                    : "bg-secondary text-secondary-foreground hover:scale-105 shadow-button active:translate-y-1 active:shadow-none"
+                    ? "scale-105"
+                    : "hover:scale-105 active:translate-y-1"
                 }
               `}
             >
-              {card.isFlipped || card.isMatched ? (
-                card.type === "image" && card.imageUrl ? (
-                  <img 
-                    src={card.imageUrl} 
-                    alt={card.englishWord}
-                    className="w-full h-full object-cover rounded-xl"
-                    onError={(e) => {
-                      e.currentTarget.style.display = 'none';
-                      e.currentTarget.nextElementSibling?.classList.remove('hidden');
-                    }}
-                  />
-                ) : card.type === "image" ? (
-                  <span className="text-4xl sm:text-5xl md:text-6xl">{card.content}</span>
-                ) : hasMultipleWords ? (
-                  <span className={`${getTextStyle(card.content, true)} font-black leading-none text-center flex flex-col`}>
-                    {words.slice(0, 2).map((word, i) => (
-                      <span key={i}>{word}</span>
-                    ))}
-                  </span>
-                ) : (
-                  <span className={`${getTextStyle(card.content, false)} font-black text-center whitespace-nowrap`}>
-                    {card.content}
-                  </span>
-                )
-              ) : (
-                <span className="text-3xl sm:text-4xl md:text-5xl">?</span>
-              )}
-              {/* Hidden emoji fallback */}
-              {card.type === "image" && (
-                <span className="hidden text-4xl sm:text-5xl md:text-6xl">{card.content}</span>
-              )}
+              <div
+                className={`relative w-full h-full transition-transform duration-500 [transform-style:preserve-3d] ${
+                  revealed ? "[transform:rotateY(180deg)]" : ""
+                }`}
+              >
+                {/* Front face: hidden "?" card */}
+                <div className="absolute inset-0 [backface-visibility:hidden] rounded-2xl flex items-center justify-center p-1 bg-secondary text-secondary-foreground shadow-button group-active:shadow-none">
+                  <span className="text-3xl sm:text-4xl md:text-5xl">?</span>
+                </div>
+                {/* Back face: revealed content */}
+                <div
+                  className={`absolute inset-0 [backface-visibility:hidden] [transform:rotateY(180deg)] rounded-2xl flex items-center justify-center p-1 transition-colors duration-300 ${
+                    card.isMatched
+                      ? "bg-accent text-accent-foreground opacity-60"
+                      : "bg-primary text-primary-foreground shadow-glow-primary"
+                  }`}
+                >
+                  {card.type === "image" && card.imageUrl ? (
+                    <img
+                      src={card.imageUrl}
+                      alt={card.englishWord}
+                      className="w-full h-full object-cover rounded-xl"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                        e.currentTarget.nextElementSibling?.classList.remove('hidden');
+                      }}
+                    />
+                  ) : card.type === "image" ? (
+                    <span className="text-4xl sm:text-5xl md:text-6xl">{card.content}</span>
+                  ) : hasMultipleWords ? (
+                    <span className={`${getTextStyle(card.content, true)} font-black leading-none text-center flex flex-col`}>
+                      {words.slice(0, 2).map((word, i) => (
+                        <span key={i}>{word}</span>
+                      ))}
+                    </span>
+                  ) : (
+                    <span className={`${getTextStyle(card.content, false)} font-black text-center whitespace-nowrap`}>
+                      {card.content}
+                    </span>
+                  )}
+                  {/* Hidden emoji fallback */}
+                  {card.type === "image" && (
+                    <span className="hidden text-4xl sm:text-5xl md:text-6xl">{card.content}</span>
+                  )}
+                </div>
+              </div>
             </button>
           );
         })}

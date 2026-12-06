@@ -387,7 +387,7 @@ export const SpellingGameScreen = ({
                   key={letter}
                   onClick={() => handleLetterClick(letter)}
                   disabled={isCorrect !== null || locked}
-                  className={`w-9 h-9 sm:w-11 sm:h-11 md:w-12 md:h-12 rounded-lg sm:rounded-xl text-base sm:text-lg font-bold shadow-button transition-all ${
+                  className={`w-9 h-9 sm:w-11 sm:h-11 md:w-12 md:h-12 rounded-lg sm:rounded-xl text-base sm:text-lg font-bold shadow-button transition-[transform,box-shadow,background-color,color,opacity] ${
                     locked
                       ? "bg-muted text-muted-foreground/30 cursor-not-allowed shadow-none"
                       : "bg-secondary text-secondary-foreground hover:scale-105 hover:bg-secondary/80 active:translate-y-1 active:shadow-none disabled:opacity-50"
@@ -409,7 +409,7 @@ export const SpellingGameScreen = ({
                       key={letter}
                       onClick={() => handleLetterClick(letter)}
                       disabled={isCorrect !== null || locked}
-                      className={`w-[30px] h-[34px] sm:w-11 sm:h-11 md:w-12 md:h-12 rounded-lg sm:rounded-xl text-sm sm:text-lg font-bold shadow-button transition-all ${
+                      className={`w-[30px] h-[34px] sm:w-11 sm:h-11 md:w-12 md:h-12 rounded-lg sm:rounded-xl text-sm sm:text-lg font-bold shadow-button transition-[transform,box-shadow,background-color,color,opacity] ${
                         locked
                           ? "bg-muted text-muted-foreground/30 cursor-not-allowed shadow-none"
                           : "bg-secondary text-secondary-foreground hover:scale-105 hover:bg-secondary/80 active:translate-y-1 active:shadow-none disabled:opacity-50"

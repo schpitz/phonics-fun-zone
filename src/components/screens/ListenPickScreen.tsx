@@ -5,6 +5,7 @@ import { vocabularyManager, UnifiedWord } from "@/data/vocabulary";
 import { getListenConfig, LISTEN_ROUND, THREE_LEVELS, ThreeLevel } from "@/data/gameRules";
 import { useSpeech } from "@/hooks/useSpeech";
 import { useSoundEffects } from "@/hooks/useSoundEffects";
+import { SFX_MS } from "@/lib/audio";
 import { CelebrationFeedback } from "../CelebrationFeedback";
 import { LevelSelector } from "../LevelSelector";
 import { ScreenLayout } from "../ScreenLayout";
@@ -33,7 +34,7 @@ export const ListenPickScreen = ({ showHebrew, onToggleHebrew, onBack }: Props) 
   const [solved, setSolved] = useState(false);
   const [showCelebration, setShowCelebration] = useState(false);
   const { speakWord, speechProps } = useSpeech();
-  const { playSuccess, playError } = useSoundEffects();
+  const { playSuccess, playError, playFanfare } = useSoundEffects();
   const timeouts = useTimeouts();
 
   const cfg = getListenConfig(level);
@@ -72,9 +73,11 @@ export const ListenPickScreen = ({ showHebrew, onToggleHebrew, onBack }: Props) 
     if (w.id === target.id) {
       timeouts.clearAll();
       setSolved(true);
-      playSuccess();
+      const isLast = index + 1 >= round.length;
+      if (isLast) playFanfare();
+      else playSuccess();
       setShowCelebration(true);
-      speakWord(target.english, `listen-option-${w.id}`);
+      timeouts.set(() => speakWord(target.english, `listen-option-${w.id}`), isLast ? SFX_MS.fanfare : SFX_MS.success);
       timeouts.set(() => {
         setShowCelebration(false);
         setSolved(false);
@@ -87,9 +90,9 @@ export const ListenPickScreen = ({ showHebrew, onToggleHebrew, onBack }: Props) 
       playError();
       setWrongIds((p) => [...p, w.id]);
       setLastWrong(w);
-      speakWord(w.english, `listen-option-${w.id}`);
-      // After the clicked word finishes, replay the quiz word
+      // Speak the picked word after the error sound, then replay the quiz word
       timeouts.clearAll();
+      timeouts.set(() => speakWord(w.english, `listen-option-${w.id}`), SFX_MS.error);
       timeouts.set(() => {
         speakWord(target.english, "listen-target");
       }, 2500);

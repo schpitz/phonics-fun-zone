@@ -18,7 +18,7 @@ export const LettersScreen = ({
   const [currentWords, setCurrentWords] = useState(() => 
     vocabularyManager.getWordsForLetter(letters[0].letter, 10)
   );
-  const { speakWord, isSpeaking, speechProps } = useSpeech();
+  const { speakWord, speechProps } = useSpeech();
 
   const currentLetter = letters[currentIndex];
   const currentSounds = letterSounds[currentLetter.letter] || [];
@@ -90,7 +90,6 @@ export const LettersScreen = ({
               size="icon-xl"
               {...speechProps("uppercase")}
               onClick={handlePlayUppercase}
-              disabled={isSpeaking}
               className="w-28 h-28 md:w-36 md:h-36 text-6xl md:text-7xl relative"
             >
               {currentLetter.letter}
@@ -103,7 +102,6 @@ export const LettersScreen = ({
               size="icon-xl"
               {...speechProps("lowercase")}
               onClick={handlePlayLowercase}
-              disabled={isSpeaking}
               className="w-28 h-28 md:w-36 md:h-36 text-6xl md:text-7xl relative bg-gradient-to-br from-secondary to-secondary/80"
             >
               {currentLetter.lowercase}

@@ -1,19 +1,13 @@
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
+import { getAudioContext } from "@/lib/audio";
 
 type Note = { freq: number; at: number; dur: number; type?: OscillatorType; vol?: number };
 
 export const useSoundEffects = () => {
-  const ctxRef = useRef<AudioContext | null>(null);
-
-  const getCtx = useCallback(() => {
-    if (!ctxRef.current) ctxRef.current = new AudioContext();
-    if (ctxRef.current.state === "suspended") ctxRef.current.resume().catch(() => {});
-    return ctxRef.current;
-  }, []);
-
   const playNotes = useCallback((notes: Note[]) => {
     try {
-      const ctx = getCtx();
+      const ctx = getAudioContext();
+      if (!ctx) return;
       const now = ctx.currentTime;
       notes.forEach(({ freq, at, dur, type = "triangle", vol = 0.22 }) => {
         const osc = ctx.createOscillator();
@@ -29,8 +23,8 @@ export const useSoundEffects = () => {
         osc.start(start);
         osc.stop(start + dur + 0.02);
       });
-    } catch {}
-  }, [getCtx]);
+    } catch { /* audio unavailable: stay silent */ }
+  }, []);
 
   /** Happy rising arpeggio (C-E-G) for a correct answer */
   const playSuccess = useCallback(() => {
@@ -60,7 +54,8 @@ export const useSoundEffects = () => {
   /** Gentle, friendly "boing" (falling tone) for a wrong answer */
   const playError = useCallback(() => {
     try {
-      const ctx = getCtx();
+      const ctx = getAudioContext();
+      if (!ctx) return;
       const now = ctx.currentTime;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -74,8 +69,8 @@ export const useSoundEffects = () => {
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.4);
       osc.start(now);
       osc.stop(now + 0.42);
-    } catch {}
-  }, [getCtx]);
+    } catch { /* audio unavailable: stay silent */ }
+  }, []);
 
   return { playSuccess, playError, playPop, playFanfare };
 };

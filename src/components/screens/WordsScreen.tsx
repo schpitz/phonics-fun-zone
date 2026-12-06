@@ -21,7 +21,7 @@ export const WordsScreen = ({
   );
   const [currentWordIndex, setCurrentWordIndex] = useState(0);
   const [mode, setMode] = useState<"grid" | "cards">("grid");
-  const { speakWord, isSpeaking, speechProps } = useSpeech();
+  const { speakWord, speechProps } = useSpeech();
 
   // Get categories dynamically from vocabulary
   const categories = useMemo(() => {
@@ -106,7 +106,6 @@ export const WordsScreen = ({
               variant="primary"
               {...speechProps("main-word")}
               onClick={handlePlayWord}
-              disabled={isSpeaking}
               className="min-w-[300px] h-36 text-5xl md:text-6xl gap-4 relative"
             >
               <Volume2 className="h-10 w-10" />

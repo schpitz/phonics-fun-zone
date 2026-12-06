@@ -5,6 +5,32 @@ import { useCallback, useEffect, useRef, useState } from "react";
 // Browser speech is global: only one hook instance may own playback at a time.
 let releasePlayback: (() => void) | null = null;
 
+const PREFERRED_NAMES = ["Samantha", "Google US English", "Microsoft Zira"];
+
+/** Picks the English voice to use: a preferred named voice, else any en-US, else any en. Never a non-English voice. */
+export const pickPreferredVoice = (voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null => {
+  const english = voices.filter((v) => v.lang?.toLowerCase().startsWith("en"));
+  return (
+    english.find((v) => PREFERRED_NAMES.some((n) => v.name.includes(n)) || v.name.includes("Female")) ??
+    english.find((v) => v.lang.replace("_", "-").toLowerCase() === "en-us") ??
+    english[0] ??
+    null
+  );
+};
+
+// Chosen once, and again whenever the browser reports its voice list changed.
+let preferredVoice: SpeechSynthesisVoice | null = null;
+let voicesLoaded = false;
+const refreshVoice = () => {
+  const voices = window.speechSynthesis?.getVoices?.() ?? [];
+  voicesLoaded = voices.length > 0;
+  preferredVoice = pickPreferredVoice(voices);
+};
+if (typeof window !== "undefined" && window.speechSynthesis) {
+  refreshVoice();
+  window.speechSynthesis.addEventListener?.("voiceschanged", refreshVoice);
+}
+
 export const useSpeech = () => {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [currentWordIndex, setCurrentWordIndex] = useState<number | null>(null);
@@ -33,10 +59,7 @@ export const useSpeech = () => {
     utterance.rate = rate;
     utterance.pitch = 1.1;
     utterance.volume = 1;
-    const preferredVoice = window.speechSynthesis.getVoices().find((voice) =>
-      voice.name.includes("Samantha") || voice.name.includes("Google US English") ||
-      voice.name.includes("Microsoft Zira") || (voice.lang.startsWith("en") && voice.name.includes("Female"))
-    );
+    if (!voicesLoaded) refreshVoice();
     if (preferredVoice) utterance.voice = preferredVoice;
     utteranceRef.current = utterance;
     const clear = () => {

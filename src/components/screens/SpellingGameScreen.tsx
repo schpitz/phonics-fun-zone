@@ -6,6 +6,7 @@ import { LevelSelector } from "../LevelSelector";
 import { vocabularyManager, UnifiedWord } from "@/data/vocabulary";
 import { useSpeech } from "@/hooks/useSpeech";
 import { useSoundEffects } from "@/hooks/useSoundEffects";
+import { SFX_MS } from "@/lib/audio";
 import { CelebrationFeedback } from "../CelebrationFeedback";
 import { getSpellingConfig, SPELLING_LEVEL_OPTIONS } from "@/data/gameRules";
 import { useTimeouts } from "@/hooks/useTimeouts";
@@ -37,7 +38,7 @@ export const SpellingGameScreen = ({
   const [keyboardLayout, setKeyboardLayout] = useState<"abc" | "qwerty">("abc");
   const [showCelebration, setShowCelebration] = useState(false);
   const { speakWord, speechProps } = useSpeech();
-  const { playSuccess, playError } = useSoundEffects();
+  const { playSuccess, playError, playPop, playFanfare } = useSoundEffects();
 
   const currentWord = wordList[currentWordIndex];
   const difficultyConfig = getSpellingConfig(difficulty);
@@ -104,6 +105,7 @@ export const SpellingGameScreen = ({
   const handleLetterClick = (letter: string) => {
     if (isCorrect !== null || userInput.length >= puzzle.missingIndices.length)
       return;
+    playPop();
     setUserInput((prev) => [...prev, letter]);
   };
 
@@ -121,13 +123,15 @@ export const SpellingGameScreen = ({
     if (isAllCorrect) {
       setIsCorrect(true);
       setShowCelebration(true);
-      playSuccess();
-      speakWord(currentWord.english, "spell-picture");
+      const isLast = currentWordIndex >= wordList.length - 1;
+      if (isLast) playFanfare();
+      else playSuccess();
+      timeouts.set(() => speakWord(currentWord.english, "spell-picture"), isLast ? SFX_MS.fanfare : SFX_MS.success);
     } else {
       setIsCorrect(false);
       playError();
       // Speak the correct word so user hears it
-      timeouts.set(() => speakWord(currentWord.english, "spell-picture"), 300);
+      timeouts.set(() => speakWord(currentWord.english, "spell-picture"), SFX_MS.error);
       timeouts.set(() => setIsCorrect(null), 1500);
       setUserInput([]);
     }

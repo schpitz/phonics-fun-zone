@@ -4,3 +4,4 @@
 - [x] Test playback lifecycle and verify the pages in the browser.
 - [x] Improvement plan Batch 1: animation and visual fixes (self-hosted Nunito, celebration pop-in/restart fix, reduced motion, flashcard swipe, 3D Match flip, unused CSS removed).
 - [x] Improvement plan Batch 2: shared building blocks and game timers (one shuffle, HebrewToggle/LevelSelector/ScreenLayout reused everywhere, all difficulty rules in gameRules.ts, useTimeouts cancels game timers, Matching completion fix, +15 tests).
+- [x] Improvement plan Batch 3: sound and speech (one shared AudioContext with iOS unlock, same sound rule in every game, speech waits for the chime, English voice chosen once, tapping during speech interrupts and replays on every screen, +3 tests).

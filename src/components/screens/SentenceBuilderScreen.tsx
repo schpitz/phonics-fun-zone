@@ -5,6 +5,7 @@ import { vocabularyManager, SentenceData, normalizeToken } from "@/data/vocabula
 import { getBuilderConfig, BUILDER_ROUND, THREE_LEVELS, ThreeLevel } from "@/data/gameRules";
 import { useSpeech } from "@/hooks/useSpeech";
 import { useSoundEffects } from "@/hooks/useSoundEffects";
+import { SFX_MS } from "@/lib/audio";
 import { CelebrationFeedback } from "../CelebrationFeedback";
 import { LevelSelector } from "../LevelSelector";
 import { ScreenLayout } from "../ScreenLayout";
@@ -34,7 +35,7 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
   const [solved, setSolved] = useState(false);
   const [showCelebration, setShowCelebration] = useState(false);
   const { speakWord, speak, speechProps } = useSpeech();
-  const { playSuccess, playError } = useSoundEffects();
+  const { playSuccess, playError, playPop, playFanfare } = useSoundEffects();
   const timeouts = useTimeouts();
 
   const cfg = getBuilderConfig(level);
@@ -91,6 +92,7 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
 
   const addTile = (t: Tile) => {
     if (solved) return;
+    playPop();
     speakWord(t.text.replace(/[!.,?]/g, ""), `tile-${t.id}`);
     setChecked(null);
     setPlaced((p) => [...p, t]);
@@ -144,6 +146,7 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
       const zone = el?.closest("[data-drop]")?.getAttribute("data-drop");
       const slotAttr = el?.closest("[data-slot]")?.getAttribute("data-slot");
       if (zone === "answer") {
+        playPop();
         speakWord(d.tile.text.replace(/[!.,?]/g, ""), `tile-${d.tile.id}`);
         setChecked(null);
         setPlaced((p) => {
@@ -185,9 +188,11 @@ export const SentenceBuilderScreen = ({ showHebrew, onToggleHebrew, onBack }: Pr
       .trim();
     if (ok) {
       setSolved(true);
-      playSuccess();
+      const isLast = index + 1 >= sentences.length;
+      if (isLast) playFanfare();
+      else playSuccess();
       setShowCelebration(true);
-      speak(spoken, 0.5, false, "builder-answer");
+      timeouts.set(() => speak(spoken, 0.5, false, "builder-answer"), isLast ? SFX_MS.fanfare : SFX_MS.success);
       timeouts.set(() => {
         setShowCelebration(false);
         if (index + 1 < sentences.length) setIndex(index + 1);

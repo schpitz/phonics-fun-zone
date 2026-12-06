@@ -42,15 +42,6 @@ const Index = () => {
     }
   }, []);
 
-  // Initialize speech synthesis voices
-  useEffect(() => {
-    const loadVoices = () => {
-      window.speechSynthesis.getVoices();
-    };
-    loadVoices();
-    window.speechSynthesis.onvoiceschanged = loadVoices;
-  }, []);
-
   // Secret admin access: detect 5 rapid taps on version text
   const handleSecretTap = () => {
     tapCountRef.current += 1;

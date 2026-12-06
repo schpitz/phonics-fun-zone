@@ -140,7 +140,7 @@ export const MatchingGameScreen = ({
   const [gameComplete, setGameComplete] = useState(false);
   const [showCelebration, setShowCelebration] = useState(false);
   const { speakWord, speechProps } = useSpeech();
-  const { playSuccess } = useSoundEffects();
+  const { playSuccess, playError, playPop, playFanfare } = useSoundEffects();
 
   const config = MATCHING_LEVELS[difficulty];
   const timeouts = useTimeouts();
@@ -200,6 +200,7 @@ export const MatchingGameScreen = ({
 
     // Always speak the English word when clicking any card
     speakWord(card.englishWord, card.id);
+    playPop();
 
     const newCards = cards.map((c) =>
       c.id === card.id ? { ...c, isFlipped: true } : c
@@ -224,9 +225,12 @@ export const MatchingGameScreen = ({
           );
           setMatchedPairs((prev) => prev + 1);
           setShowCelebration(true);
-          playSuccess();
+          // Last pair of the round gets the fanfare instead of the normal success chime
+          if (cards.every((c) => c.isMatched || c.pairId === first.pairId)) playFanfare();
+          else playSuccess();
         } else {
           // No match - flip cards back
+          playError();
           setCards((prev) =>
             prev.map((c) =>
               c.id === first.id || c.id === second.id

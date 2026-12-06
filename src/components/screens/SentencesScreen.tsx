@@ -19,7 +19,7 @@ export const SentencesScreen = ({
   );
   const [currentIndex, setCurrentIndex] = useState(0);
   const [speedMultiplier, setSpeedMultiplier] = useState(1.0);
-  const { speakWord, speak, isSpeaking, currentWordIndex, speechProps } = useSpeech();
+  const { speakWord, speak, currentWordIndex, speechProps } = useSpeech();
 
   const currentSentence = displayedSentences[currentIndex];
 
@@ -96,7 +96,6 @@ export const SentencesScreen = ({
                 {...speechProps(`read-word-${index}`)}
                 data-speaking={currentWordIndex === index ? "true" : speechProps(`read-word-${index}`)["data-speaking"]}
                 onClick={() => handleWordClick(word, index)}
-                disabled={isSpeaking}
                 className={`font-bold py-2 px-2 md:px-3 rounded-xl transition-all duration-200 whitespace-nowrap
                   ${currentWordIndex === index
                     ? "bg-success/20 text-foreground"
@@ -130,7 +129,6 @@ export const SentencesScreen = ({
             size="xl"
             {...speechProps("read-sentence")}
             onClick={playSentence}
-            disabled={isSpeaking}
             className="gap-3 glow-accent"
           >
             <Play className="h-8 w-8" />

@@ -43,10 +43,13 @@ src/
 │                         (+ unlocked letters, picker options), SORTING_LEVELS +
 │                         SORTABLE_CATEGORIES, Build/Listen configs, THREE_LEVELS
 ├── hooks/
-│   ├── useSpeech.ts      Browser TTS wrapper: rates, voice choice, word-boundary
-│   │                     index, speakingSource + speechProps(source) attributes,
-│   │                     cross-instance cancel, unmount guard
-│   ├── useSoundEffects.ts Web Audio tones: success, error, pop, fanfare
+│   ├── useSpeech.ts      Browser TTS wrapper: rates, English voice chosen once at module
+│   │                     level (pickPreferredVoice, refreshed on `voiceschanged`),
+│   │                     word-boundary index, speakingSource + speechProps(source),
+│   │                     cross-instance cancel, unmount guard. Tapping during speech
+│   │                     interrupts and replays (no screen disables buttons)
+│   ├── useSoundEffects.ts Web Audio tones: success, error, pop, fanfare (stable
+│   │                     callbacks, all on the shared context from lib/audio.ts)
 │   ├── useTimeouts.ts    Tracked setTimeout for games: set/clear/clearAll, all
 │   │                     cancelled on unmount; clearAll() on level change / new round
 │   ├── use-mobile.tsx    Viewport breakpoint hook
@@ -81,7 +84,10 @@ src/
 │                             plus game-button.tsx (kid-sized button variants)
 ├── lib/
 │   ├── utils.ts          `cn()` class merge helper
-│   └── random.ts         `shuffle()` (the single Fisher–Yates copy)
+│   ├── random.ts         `shuffle()` (the single Fisher–Yates copy)
+│   └── audio.ts          Shared lazy AudioContext singleton `getAudioContext()` (resumes
+│                         if suspended, null if unsupported, unlocked on first pointerdown
+│                         for iOS) + `SFX_MS` sound durations used to delay speech
 └── test/                 Vitest suites
     ├── setup.ts               jsdom setup
     ├── newGames.test.ts       Build/Listen rules + vocabulary helpers
@@ -90,6 +96,7 @@ src/
     ├── useTimeouts.test.ts    Timers cancelled by clearAll() and unmount
     ├── pictorialIcons.test.ts Icon sanitizing (no "=" style signs)
     ├── speechFeedback.test.ts Speaking-source lifecycle
+    ├── voiceSelection.test.ts Voice picker never chooses a non-English voice
     └── example.test.ts
 ```
 
@@ -113,6 +120,7 @@ pages/Index.tsx ── renders ──► components/screens/<Screen>.tsx
 - No URL routing between screens; `Index.tsx` switches on the `Screen` id from `data/screens.ts`.
 - Every screen uses `ScreenLayout`; game timers go through `useTimeouts` (never a bare `setTimeout`).
 - Every screen reads content only through `vocabulary.ts` helpers, so admin toggles apply everywhere.
+- Sound rule in all games: tap/place = pop, correct = success, wrong = error, round done = fanfare. Speech that follows a chime starts after `SFX_MS.*` via `useTimeouts`.
 - Every spoken, tappable element uses `speechProps(sourceId)` so the speaking glow is identical app-wide.
 - Colors come from CSS variables in `index.css`; components use semantic Tailwind classes.
 - Rules worth protecting (difficulty sizes, filters) are tested in `src/test/`.
